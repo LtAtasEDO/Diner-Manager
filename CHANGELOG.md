@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1 
+- Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
+- Updated `getSceneControlButtons` to support Foundry v13's object-based scene controls (`tokens` / `onChange`) alongside v12's array format.
+- Fixed Simple Calendar date lookup (`currentDateTime()` with `getCurrentDate()` fallback) so covered meal allowances reset on the active Simple Calendar / Simple Calendar Reborn date instead of falling back to raw world time.
+- Migrated all Diner Manager dialogs and delete confirmations to `DialogV2` (with v12 fallback), guarded in-body buttons against form submission, pinned headers/footers with scrollable `.dialog-content` panes and viewport top clamping, and fixed v13 checkbox rendering.
+- Added drag-and-drop support for Item Compendium Packs in **Diner™ Options** and for RollTables on category RollTable inputs in **Edit Diner**, using the v13 `TextEditor.implementation.getDragEventData` helper.
+- Updated `FilePicker` resolution to prefer `foundry.applications.apps.FilePicker.implementation` (silencing v13 global deprecation warnings).
+- Updated `TableResult` resolution for Foundry v13's `documentUuid` and `description` fields (plus `@UUID` / `@Compendium` text links) and cloned/reset RollTables before rolling so menu generation never exhausts GM source tables.
+- Hardened CPR 0.93.0 item delivery and order rollback by stripping stale `cprInstallTree` flags, passing `{ createInstalled: false, CPRsplitStack: true }`, rolling back only newly created embedded Item IDs, and isolating non-critical receipt chat failures.
+- Switched optional calendar recommendation to **Simple Calendar Reborn** (`foundryvtt-simple-calendar-reborn` v2.5.4), updated Monk's Active Tile Triggers compatibility (verified `13.06`), and removed `maximum` caps on optional recommendations.
+- Added recommended Simple Calendar Reborn/Simple Best Practices to `README.md`
+
 ## 1.2.0
 - Added clickable menu Item names/images and GM-mediated, read-only descriptions; stripped secrets, hidden blocks, scripts, controls, and executable document links.
 - Matched Holophone 1.9.0 lifestyle detection for custom food packages, Datapool/custom housing, owned/missing-state Gear, positive quantities, and monthly amounts in names/descriptions.
