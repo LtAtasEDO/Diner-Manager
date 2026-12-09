@@ -2,6 +2,6 @@
   "name": "Diner™ Manager",
   "type": "script",
   "scope": "global",
-  "img": "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg",
+  "img": "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg",
   "command": "game.dinerManager.openManager();"
 }
