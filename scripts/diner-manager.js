@@ -8,14 +8,24 @@ const THEME_2077 = "#00FFF7";
 const THEME_2045 = "#E64539";
 const DEFAULT_ACCENT = THEME_2077;
 const HOVER_ACCENT = "#FFDD00";
-const DEFAULT_DINER_ICON = "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg";
+const CPR_DLC_KOFF_POPPER = "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg";
+const CPR_CORE_KOFF_POPPER = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
+const FALLBACK_DINER_ICON = "icons/consumables/food/bowl-stew-brown.webp";
+let DEFAULT_DINER_ICON = CPR_CORE_KOFF_POPPER;
+const LEGACY_DINER_ICONS = new Set([
+  FALLBACK_DINER_ICON,
+  CPR_CORE_KOFF_POPPER,
+  CPR_DLC_KOFF_POPPER
+]);
+
+function resolveDefaultDinerIcon() {
+  if (game.modules?.get("cyberpunk-red-dlc")?.active) return CPR_DLC_KOFF_POPPER;
+  const isCpr093Plus = foundry?.utils?.isNewerVersion?.(game.system?.version ?? "0", "0.92.99");
+  return isCpr093Plus ? FALLBACK_DINER_ICON : CPR_CORE_KOFF_POPPER;
+}
 const DEFAULT_AUTO_TILE_KEYWORDS = "diner,restaurant,cafe,coffee,food truck,food stand,vendor";
 const DEFAULT_COVERED_ORDERS_PER_DAY = 3;
 const SOCKET_NAME = `module.${MODULE_ID}`;
-const LEGACY_DINER_ICONS = new Set([
-  "icons/consumables/food/bowl-stew-brown.webp",
-  "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg"
-]);
 
 const FOOD_TIERS = [
   {
@@ -3105,12 +3115,16 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", async () => {
+  DEFAULT_DINER_ICON = resolveDefaultDinerIcon();
   bindSocket();
   bindAutoTileHook();
 
   const rawDb = game.settings.get(MODULE_ID, SETTING_DB);
   const activeGM = game.users.activeGM;
-  if (game.user.isGM && (!activeGM || activeGM.id === game.user.id) && Number(rawDb?._ver ?? 0) < DB_VERSION) {
+  const needsIconSync = Object.values(rawDb?.diners ?? {}).some(
+    (d) => !d?.img || (LEGACY_DINER_ICONS.has(d.img) && d.img !== DEFAULT_DINER_ICON)
+  );
+  if (game.user.isGM && (!activeGM || activeGM.id === game.user.id) && (Number(rawDb?._ver ?? 0) < DB_VERSION || needsIconSync)) {
     await saveDB(migrateDB(rawDb));
   }
 
@@ -3237,4 +3251,3 @@ Hooks.on("getSceneControlButtons", (controls) => {
     onChange: () => openManager()
   };
 });
-
