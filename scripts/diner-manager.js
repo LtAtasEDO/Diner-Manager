@@ -10,7 +10,7 @@ const DEFAULT_ACCENT = THEME_2077;
 const HOVER_ACCENT = "#FFDD00";
 const CPR_DLC_KOFF_POPPER = "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg";
 const CPR_CORE_KOFF_POPPER = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
-const FALLBACK_DINER_ICON = "icons/consumables/food/bowl-stew-brown.webp";
+const FALLBACK_DINER_ICON = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
 let DEFAULT_DINER_ICON = CPR_CORE_KOFF_POPPER;
 const LEGACY_DINER_ICONS = new Set([
   FALLBACK_DINER_ICON,
