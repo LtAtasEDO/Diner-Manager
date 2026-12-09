@@ -3,7 +3,7 @@
   "title": "Diner\u2122 Manager",
   "description": "Persistent, lifestyle-aware diners, restaurants, bars, food trucks, and street vendors for Cyberpunk RED, with Tile binding and CPR menu Item creation.",
   "url": "https://github.com/LtAtasEDO/Diner-Manager",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "authors": [
     {
       "name": "Lt Atlas"
@@ -11,8 +11,8 @@
   ],
   "compatibility": {
     "minimum": "12",
-    "verified": "12",
-    "maximum": "12"
+    "verified": "13.351",
+    "maximum": "13"
   },
   "relationships": {
     "systems": [
@@ -21,7 +21,7 @@
         "type": "system",
         "compatibility": {
           "minimum": "0.92.1",
-          "verified": "0.92.4"
+          "verified": "0.93.0"
         }
       }
     ],
@@ -35,13 +35,19 @@
           "maximum": "2.4.18"
         }
       },
+       {
+        "id": "foundryvtt-simple-calendar-reborn",
+        "type": "module",
+        "compatibility": {
+          "minimum": "2.5.4",
+          "verified": "2.5.4"
+        }
       {
         "id": "monks-active-tiles",
         "type": "module",
         "compatibility": {
           "minimum": "12.01",
-          "verified": "12.02",
-          "maximum": "12.02"
+          "verified": "13.06"
         }
       }
     ]
