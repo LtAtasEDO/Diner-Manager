@@ -1,7 +1,36 @@
-# Diner-Manager v1.2.0 for use with Cyberpunk RED
+# Diner-Manager for use with Cyberpunk RED
 A persistent diner / restaurant / bar / food-truck / street-vendor module for Cyberpunk Red System on Foundry VTT.
-## v1.2.0 — stable
+## v1.2.1 — stable
 
+## Drag and Drop Compendium/RollTable Support
+
+Added drag-and-drop support for Item Compendium Packs in **Diner™ Options** and for RollTables on category RollTable inputs in **Edit Diner**, using the v13 `TextEditor.implementation.getDragEventData` helper.
+
+## Clickable item descriptions
+
+Click a product's **name or image** in the player shop or GM Preview to open a read-only item preview. It shows the description, available item details, market value, and current price.
+
+Inspection does not purchase an item or open its editable sheet. With an active GM, the preview works for stock from compendiums players cannot normally open. Only the offered item's public description/details are sent; secret blocks and interactive document links are removed. Without an active GM, the source Item must be readable by the player. Missing sources show a warning.
+
+## Compatibility
+
+Foundry VTT **12-13** (verified **13.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
+
+| Recommended module | Minimum | Verified | Maximum |
+| --- | --- | --- | --- |
+| Simple Calendar | 2.4.17 | 2.4.18 | 2.4.18 |
+| Simple Calendar Reborn | 2.5.4 | 2.5.4 | N/A |
+| Monk's Active Tile Triggers | 12.01 | 13.06 | 13.06 |
+
+These integrations remain optional. Clickable item inspection has been live-validated by the GM/player.
+
+## Simple Calendar Reborn and Simple Calendar Best Practices
+
+It is reccomended if using Foundry v12 then use Simple Calendar 2.4.17 - 2.4.18. If using Foundry v13, disable Simple Calendar and enable Simple Calendar Reborn 2.5.4. If both Simple Calendar 2.4.18 and Simple Calendar Reborn 2.5.4 are active at the same time. The legacy 2.4.18 module may/will (depending on module setup) throwing all of the `e.find is not a function (getSceneControlButtons)` and `cannot read properties of undefined (reading 'find') (createJournalDirectory)` crashes—and because both write to `window.SimpleCalendar`, leaving the old one enabled can overwrite Reborn's API.
+
+If both modules are required to be activated. Verify upon loading by pressing F12 Console and confirm there are no `[Detected 1 package: foundrvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
+
+## Features / Core behavior
 - Click a menu Item's **name or image** to open its read-only description, matching Bodega 2.4.0 and Vendit 1.3.0. The Order/Buy button remains separate.
 - The active GM resolves the current menu Item for players. Previewing does not charge wealth, deliver an Item, consume allowance, or change source permissions. Without a GM, only source Items the player can observe are previewable.
 - Descriptions keep ordinary text/table formatting; secret/hidden blocks, scripts, active controls, and executable document links are stripped.
@@ -10,18 +39,6 @@ A persistent diner / restaurant / bar / food-truck / street-vendor module for Cy
 - Custom food Items require **lifestyle package**, **food lifestyle**, or **meal lifestyle** in the name/description. Their coverage rank follows the standard monthly ladder: Kibble below 300eb, Generic Prepak at 300eb, Good Prepak at 600eb, Fresh Food at 1500eb.
 - Custom housing uses Holophone's housing-name terms plus a housing marker, monthly amount, or market price. Food and housing remain separate; only the selected highest food tier and highest housing cost count.
 - GM Actor and Item food-tier overrides, existing menus, serving locks, and covered-order ledgers remain supported.
-
-**Recommended optional modules:** Simple Calendar minimum **2.4.17**, verified **2.4.18**, maximum **2.4.18**; Monk's Active Tile Triggers minimum **12.01**, verified **12.02**, maximum **12.02**. These reflect our established v12 project compatibility bounds.
-
-### Regression checklist
-
-1. Click a name and image as GM and player, including a menu Item from a compendium or world folder the player cannot normally open. Confirm description formatting and that no order or sheet edit occurs.
-2. Inspect an owned custom food package and a Datapool housing Item. Check the displayed label, food coverage, and food + housing total against their name/description/market prices.
-3. Confirm ordinary paid orders, covered orders, daily allowance, and consume-to-zero serving release still work.
-4. Confirm the preview follows the 2077 Cyan / 2045 Red theme, GM overrides still work, and existing Tile launchers open the menu.
-
-## Previous v1.1.4 features
-
 - Restyled Manager, editor, options, and player menu to share the dark neon visual language used by Bodega, Vendit, and CHOOM TRADE.
 - Keeps the existing world-level era switch:
   - **2077 Cyan** — `#00FFF7`
@@ -38,9 +55,6 @@ A persistent diner / restaurant / bar / food-truck / street-vendor module for Cy
 - The creator no longer exposes Usage; Diner uses `toggled` internally for generated Gear and Drug Items.
 - CPR Drug Items remain Drug Items when delivered and retain their system data and Active Effects.
 - Copied Active Effects are re-pointed to the newly embedded Actor Item after delivery.
-
-## Core behavior
-
 - World-persistent diners and menus.
 - Optional scene lock for fixed restaurants.
 - Mobile vendors can remain world-wide and be bound to multiple Tiles.
@@ -54,7 +68,7 @@ A persistent diner / restaurant / bar / food-truck / street-vendor module for Cy
 - Housing is detected separately and included only for the total-monthly-budget rule.
 - Orders can add the Item to Actor inventory or use chat-only delivery.
 - The active GM authoritatively processes orders, wealth changes, meal allowance, and serving locks.
-
+  
 ## Installation
 
 1. Replace the old `Data/modules/diner-manager` folder with this `diner-manager` folder.
