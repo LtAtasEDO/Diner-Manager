@@ -1214,3 +1214,119 @@
 .diner-preview-description table { display:block; max-width:100%; overflow:auto; border-collapse:collapse; }
 .diner-preview-description th, .diner-preview-description td { padding:6px; border:1px solid var(--diner-accent); }
 .diner-preview-description pre { white-space:pre-wrap; }
+
+
+/* -------------------------------------------------------------------------
+ * v1.2.1 — Foundry v13 DialogV2 pinned-footer scroll, checkboxes & drop-hover
+ * ---------------------------------------------------------------------- */
+.diner-manager-dialog {
+  max-height: min(900px, calc(100vh - 24px)) !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.diner-manager-dialog .window-header {
+  flex: 0 0 auto !important;
+}
+
+.diner-manager-dialog .window-content {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.diner-manager-dialog .window-content > form,
+.diner-manager-dialog .dialog-form {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.diner-manager-dialog .window-content > form > .dialog-content,
+.diner-manager-dialog .dialog-content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 2px 6px 0 !important;
+  background: transparent !important;
+}
+
+.diner-manager-dialog .window-content > form > .dialog-buttons,
+.diner-manager-dialog form .dialog-buttons,
+.diner-manager-dialog .form-footer {
+  display: flex !important;
+  flex: 0 0 52px !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  width: 100% !important;
+  height: 52px !important;
+  min-height: 52px !important;
+  max-height: 52px !important;
+  padding: 8px 10px !important;
+  margin: 0 !important;
+  background: var(--diner-bg) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.diner-manager-dialog .form-footer button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 96px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  color: var(--diner-accent) !important;
+  background: rgba(0, 0, 0, 0.5) !important;
+  border: 1px solid var(--diner-accent) !important;
+  border-radius: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  box-shadow: none !important;
+}
+
+.diner-manager-dialog .form-footer button:hover,
+.diner-manager-dialog .form-footer button:focus {
+  color: var(--diner-hover) !important;
+  border-color: var(--diner-hover) !important;
+  box-shadow: none !important;
+}
+
+.diner-shell input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  flex: 0 0 18px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  appearance: auto !important;
+  -webkit-appearance: auto !important;
+  accent-color: var(--diner-accent);
+}
+
+.diner-shell input[type="checkbox"]::before,
+.diner-shell input[type="checkbox"]::after {
+  display: none !important;
+  content: none !important;
+}
+
+.diner-shell .drop-hover {
+  border-color: var(--diner-hover) !important;
+  box-shadow: 0 0 0 1px var(--diner-hover), 0 0 10px color-mix(in srgb, var(--diner-hover) 35%, transparent) !important;
+}
