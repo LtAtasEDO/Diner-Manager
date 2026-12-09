@@ -1,17 +1,21 @@
 const MODULE_ID = "diner-manager";
 const SETTING_DB = "db";
 const SETTING_MEAL_LEDGER = "mealLedger";
-const MODULE_VERSION = "1.2.0";
-const DB_VERSION = 5;
+const MODULE_VERSION = "1.2.1";
+const DB_VERSION = 6;
 const MEAL_LEDGER_VERSION = 1;
 const THEME_2077 = "#00FFF7";
 const THEME_2045 = "#E64539";
 const DEFAULT_ACCENT = THEME_2077;
 const HOVER_ACCENT = "#FFDD00";
-const DEFAULT_DINER_ICON = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
+const DEFAULT_DINER_ICON = "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg";
 const DEFAULT_AUTO_TILE_KEYWORDS = "diner,restaurant,cafe,coffee,food truck,food stand,vendor";
 const DEFAULT_COVERED_ORDERS_PER_DAY = 3;
 const SOCKET_NAME = `module.${MODULE_ID}`;
+const LEGACY_DINER_ICONS = new Set([
+  "icons/consumables/food/bowl-stew-brown.webp",
+  "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg"
+]);
 
 const FOOD_TIERS = [
   {
@@ -227,7 +231,7 @@ function migrateDB(value) {
     diner.sceneOnly ??= false;
     diner.deliveryMode ??= "inventory";
     diner.publicChat ??= true;
-    if (!diner.img || diner.img === "icons/consumables/food/bowl-stew-brown.webp") diner.img = DEFAULT_DINER_ICON;
+    if (!diner.img || LEGACY_DINER_ICONS.has(diner.img)) diner.img = DEFAULT_DINER_ICON;
     diner.tileUuids = Array.isArray(diner.tileUuids) ? [...new Set(diner.tileUuids.filter(Boolean).map(String))] : (diner.tileUuid ? [String(diner.tileUuid)] : []);
     delete diner.tileUuid;
     for (const category of diner.categories) {
@@ -474,7 +478,7 @@ function categoryUsesCoveredAllowance(category) {
 
 function currentWorldDayKey() {
   try {
-    const current = globalThis.SimpleCalendar?.api?.getCurrentDate?.();
+    const current = globalThis.SimpleCalendar?.api?.currentDateTime?.() ?? globalThis.SimpleCalendar?.api?.getCurrentDate?.();
     const year = Number(current?.year);
     const month = Number(current?.month);
     const day = Number(current?.day);
@@ -675,8 +679,10 @@ async function adjustWealth(actor, delta, reason = "Diner Transaction") {
 }
 
 async function giveItem(actor, itemDoc, orderMetadata = {}) {
-  const data = itemDoc.toObject();
+  const data = duplicate(itemDoc.toObject());
   delete data._id;
+  delete data.flags?.["cyberpunk-red-core"]?.cprInstallTree;
+  delete data.flags?.cprInstallTree;
   data.flags ??= {};
   data.flags[MODULE_ID] = {
     ...(data.flags[MODULE_ID] ?? {}),
@@ -684,7 +690,10 @@ async function giveItem(actor, itemDoc, orderMetadata = {}) {
     sourceUuid: itemDoc.uuid,
     ...orderMetadata
   };
-  const created = await actor.createEmbeddedDocuments("Item", [data]);
+  const created = await actor.createEmbeddedDocuments("Item", [data], {
+    createInstalled: false,
+    CPRsplitStack: true
+  });
   const embedded = created?.[0] ?? null;
   // Re-point copied Active Effects at the new embedded Item. This preserves CPR
   // Drug effects while avoiding stale origins back to the world/compendium source.
@@ -928,17 +937,13 @@ function activeEffectCopyData(effect, origin) {
 }
 
 function resolveFoundryFilePickerClass() {
-  // Foundry V12 exposes FilePicker as a client-global lexical binding. Because this
-  // module is loaded as an ES module, globalThis.FilePicker is not guaranteed to
-  // contain that binding even though `FilePicker` itself is available.
+  const namespaced = globalThis.foundry?.applications?.apps?.FilePicker?.implementation
+    ?? globalThis.foundry?.applications?.apps?.FilePicker;
+  if (namespaced) return namespaced;
   try {
     if (typeof FilePicker !== "undefined") return FilePicker;
-  } catch (_) { /* Fall through to namespaced compatibility lookups. */ }
-
-  return globalThis.FilePicker
-    ?? globalThis.foundry?.applications?.apps?.FilePicker
-    ?? globalThis.foundry?.applications?.apps?.FilePicker?.implementation
-    ?? null;
+  } catch (_) { /* Fall through to globalThis fallback. */ }
+  return globalThis.FilePicker ?? null;
 }
 
 async function browseForDinerImage(root) {
@@ -1093,7 +1098,7 @@ async function openCreateMenuItem({ diner, db, categoryId = null, onCreated = nu
       close: { label: "Close" }
     },
     render: html => {
-      setDialogAccent(html[0].closest(".app"), themeAccent(db));
+      setDialogAccent((html[0].closest(".app, .application") ?? html[0]), themeAccent(db));
       const root = html[0].querySelector(".diner-create-item-shell");
       activateDinerCustomSelects(root);
       const type = root.querySelector(".diner-create-type");
@@ -1256,6 +1261,93 @@ async function buildItemSuggestions() {
   return itemSuggestionCache;
 }
 
+function dinerDragEventData(event) {
+  try {
+    const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+    const parsed = TextEditorImpl?.getDragEventData?.(event);
+    if (parsed && typeof parsed === "object" && Object.keys(parsed).length) return parsed;
+  } catch (_) {}
+  try {
+    const raw = event?.dataTransfer?.getData?.("text/plain");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizePackKey(ref) {
+  let value = String(ref ?? "").trim().replace(/^Compendium\./i, "");
+  const itemMarker = value.indexOf(".Item.");
+  if (itemMarker >= 0) value = value.slice(0, itemMarker);
+  return value;
+}
+
+function extractDroppedSourceRef(event, kind) {
+  const data = dinerDragEventData(event);
+  if (data && typeof data === "object") {
+    const type = String(data.type || "");
+    if (kind === "table") {
+      if (type === "RollTable") {
+        return data.uuid || (data.pack ? `Compendium.${normalizePackKey(data.pack)}.RollTable.${data.id}` : (data.id ? `RollTable.${data.id}` : null));
+      }
+      if (type === "Compendium") {
+        const key = normalizePackKey(data.id || data.collection || data.pack || "");
+        if (game.packs.get(key)?.documentName === "RollTable") return key;
+      }
+      return null;
+    }
+    if (kind === "pack") {
+      if (type === "Compendium") {
+        const key = normalizePackKey(data.id || data.collection || data.pack || "");
+        return game.packs.get(key)?.documentName === "Item" ? key : (key || null);
+      }
+      if (type === "Item") {
+        const candidate = data.pack || (String(data.uuid || "").startsWith("Compendium.") ? data.uuid : "");
+        const key = normalizePackKey(candidate);
+        if (key) return key;
+      }
+      return null;
+    }
+  }
+  const raw = event?.dataTransfer?.getData?.("text/plain")?.trim() || "";
+  const match = raw.match(/@UUID\[([^\]]+)\]/i);
+  const candidate = match ? match[1].trim() : raw;
+  if (kind === "table" && /RollTable\./i.test(candidate)) return candidate;
+  if (kind === "pack") {
+    const key = normalizePackKey(candidate);
+    if (game.packs.get(key)?.documentName === "Item") return key;
+  }
+  return null;
+}
+
+function bindSourceDropTarget(input, kind, onDropped = null) {
+  if (!input || input.dataset.dinerSourceDropBound) return;
+  input.dataset.dinerSourceDropBound = kind;
+  input.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    input.classList.add("drop-hover");
+  });
+  input.addEventListener("dragleave", () => input.classList.remove("drop-hover"));
+  input.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    input.classList.remove("drop-hover");
+    const ref = extractDroppedSourceRef(event, kind);
+    if (!ref) {
+      ui.notifications.warn(kind === "table"
+        ? "Drop a RollTable here."
+        : "Drop an Item Compendium Pack (or an Item from a pack) here.");
+      return;
+    }
+    input.value = ref;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    if (onDropped) await onDropped(ref);
+  });
+}
+
 async function findRollTable(ref) {
   const trimmed = String(ref ?? "").trim();
   if (!trimmed) return null;
@@ -1341,6 +1433,11 @@ async function resolveTableResult(result) {
     }
   } catch {}
 
+  if (result.documentUuid) {
+    const document = await resolveItem(result.documentUuid);
+    if (document) return document;
+  }
+
   const uuid = result.flags?.core?.sourceId ?? result.flags?.core?.uuid;
   if (uuid) {
     const document = await resolveItem(uuid);
@@ -1349,23 +1446,47 @@ async function resolveTableResult(result) {
 
   if (result.documentCollection && result.documentId) {
     try {
-      const collection = result.documentCollection;
+      const collection = String(result.documentCollection).replace(/^Compendium\./i, "");
       if (collection === "Item") return game.items.get(result.documentId) ?? null;
-      if (collection.startsWith("Compendium.")) {
-        return fromUuid(`${collection}.Item.${result.documentId}`);
-      }
       const pack = game.packs.get(collection);
       if (pack?.documentName === "Item") return pack.getDocument(result.documentId);
+      const doc = await resolveItem(`${result.documentCollection}.${result.documentId}`);
+      if (doc) return doc;
     } catch {}
   }
 
-  if (result.text) return findItemAnywhere(result.text);
+  const text = String(result.description || result.text || "").trim();
+  if (text) {
+    const uuidMatch = text.match(/@UUID\[([^\]]+)\]/i);
+    if (uuidMatch) {
+      const doc = await resolveItem(uuidMatch[1]);
+      if (doc) return doc;
+    }
+    const compMatch = text.match(/@Compendium\[([^\]]+)\]/i);
+    if (compMatch) {
+      const parts = compMatch[1].split(".");
+      const docId = parts.pop();
+      const pack = game.packs.get(parts.join("."));
+      if (pack && docId) {
+        try {
+          const doc = await pack.getDocument(docId);
+          if (doc) return doc;
+        } catch {}
+      }
+    }
+    return findItemAnywhere(text);
+  }
   return null;
 }
 
 async function rollCategoryItems(category) {
-  const table = await findRollTable(category.tableRef);
-  if (!table) throw new Error(`RollTable not found: ${category.tableRef}`);
+  const sourceTable = await findRollTable(category.tableRef);
+  if (!sourceTable) throw new Error(`RollTable not found: ${category.tableRef}`);
+  let table = sourceTable;
+  try {
+    table = await sourceTable.clone({}, { save: false });
+    for (const res of table.results ?? []) res.updateSource({ drawn: false });
+  } catch {}
 
   const desired = Math.max(0, Number(category.draws) || 0);
   const output = [];
@@ -1375,7 +1496,7 @@ async function rollCategoryItems(category) {
   for (let index = 0; index < attempts && output.length < desired; index += 1) {
     let rolled;
     try {
-      rolled = await table.roll();
+      rolled = await table.roll({ recursive: true });
     } catch {
       rolled = await table.draw({ displayChat: false });
     }
@@ -1625,14 +1746,7 @@ async function openFromTileContext(context = {}) {
 function forceDialogChrome(app, accent) {
   const element = app?.element?.[0] ?? app;
   if (!element) return;
-  const form = element.querySelector(".window-content > form");
-  const footer = element.querySelector(".dialog-buttons");
-  if (form) {
-    form.style.display = "flex";
-    form.style.flexDirection = "column";
-    form.style.height = "auto";
-    form.style.minHeight = "0";
-  }
+  const footer = element.querySelector(".dialog-buttons, .form-footer");
   if (footer) {
     footer.style.display = "flex";
     footer.style.flex = "0 0 52px";
@@ -1643,7 +1757,7 @@ function forceDialogChrome(app, accent) {
     footer.style.justifyContent = "flex-end";
     footer.style.gap = "8px";
   }
-  for (const button of element.querySelectorAll(".dialog-buttons .dialog-button")) {
+  for (const button of element.querySelectorAll(".dialog-buttons .dialog-button, .form-footer button")) {
     Object.assign(button.style, {
       background: "rgba(0,0,0,.5)",
       color: accent,
@@ -1676,14 +1790,81 @@ function applyThemeToOpenDialogs(accent) {
   for (const app of document.querySelectorAll(".diner-manager-dialog")) setDialogAccent(app, accent);
 }
 
+function guardDinerDialogRoot(appEl) {
+  if (!appEl) return;
+  const contentArea = appEl.querySelector(".dialog-content") ?? appEl;
+  const guardButtons = () => {
+    for (const btn of contentArea.querySelectorAll("button:not([type])")) btn.type = "button";
+  };
+  guardButtons();
+  if (!contentArea.dataset.dinerDialogGuarded) {
+    contentArea.dataset.dinerDialogGuarded = "1";
+    contentArea.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target?.tagName === "INPUT") event.preventDefault();
+    });
+    const observer = new MutationObserver(guardButtons);
+    observer.observe(contentArea, { childList: true, subtree: true });
+    appEl._dinerBtnObserver?.disconnect?.();
+    appEl._dinerBtnObserver = observer;
+  }
+}
+
 function openDialog(config, options = {}) {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (DialogV2) {
+    const buttons = Object.entries(config.buttons ?? {}).map(([action, spec]) => ({
+      action,
+      label: spec.label ?? action,
+      icon: spec.icon,
+      default: action === config.default,
+      callback: typeof spec.callback === "function"
+        ? async (event, button, dialog) => spec.callback([dialog.element], event)
+        : undefined
+    }));
+    const position = { height: "auto" };
+    if (options.width) position.width = Math.min(Number(options.width), Math.max(520, window.innerWidth - 28));
+    const dialog = new DialogV2({
+      window: { title: config.title ?? "Diner™", resizable: options.resizable !== false },
+      content: config.content ?? "",
+      buttons,
+      position,
+      classes: ["diner-manager-dialog"]
+    });
+    dialog.addEventListener("render", () => {
+      const el = dialog.element;
+      if (!el) return;
+      guardDinerDialogRoot(el);
+      config.render?.([el]);
+      requestAnimationFrame(() => {
+        if (!dialog.element) return;
+        const rect = dialog.element.getBoundingClientRect();
+        if (rect.top < 12) dialog.element.style.top = "12px";
+      });
+    });
+    dialog.addEventListener("close", () => {
+      try { dialog.element?._dinerBtnObserver?.disconnect?.(); } catch {}
+      config.close?.([dialog.element]);
+    });
+    dialog.render({ force: true });
+    return dialog;
+  }
+
   const dialog = new Dialog(config, { resizable: true, ...options });
   dialog.render(true);
   return dialog;
 }
 
 async function confirmDialog(title, content) {
-  return Dialog.confirm({ title, content, yes: () => true, no: () => false, defaultYes: false });
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (DialogV2?.confirm) {
+    return Boolean(await DialogV2.confirm({
+      window: { title },
+      content,
+      yes: { default: false },
+      rejectClose: false
+    }));
+  }
+  return Boolean(await Dialog.confirm({ title, content, yes: () => true, no: () => false, defaultYes: false }));
 }
 
 async function openLifestyleOverride(actor = getActorFromContext()) {
@@ -1749,7 +1930,7 @@ async function openLifestyleOverride(actor = getActorFromContext()) {
       },
       close: { label: "Close" }
     },
-    render: (html) => setDialogAccent(html[0].closest(".app"), themeAccent(db))
+    render: (html) => setDialogAccent((html[0].closest(".app, .application") ?? html[0]), themeAccent(db))
   }, { width: 660 });
 }
 
@@ -1808,7 +1989,7 @@ async function openManager() {
     content,
     buttons: { close: { label: "Close" } },
     render: (html) => {
-      const app = html[0].closest(".app");
+      const app = (html[0].closest(".app, .application") ?? html[0]);
       setDialogAccent(app, accent);
       const root = html[0].querySelector(".diner-shell");
       const list = root.querySelector("[data-manager-list]");
@@ -1876,7 +2057,7 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
       <div class="diner-section">
         <div class="diner-section-title">Diner™ Options</div>
         <div class="diner-grid-2">
-          <label>Preferred Item compendium pack key<input type="text" class="diner-default-pack" value="${esc(defaults.packKey ?? "")}" placeholder="local-cpr.local-cpr-item"></label>
+          <label>Preferred Item compendium pack key<input type="text" class="diner-default-pack" value="${esc(defaults.packKey ?? "")}" placeholder="Drag Item Compendium Pack here or enter package.pack"></label>
           <label>Default delivery mode<select class="diner-default-delivery">${deliveryOptions(defaults.deliveryMode)}</select></label>
           <label class="diner-inline-label"><input type="checkbox" class="diner-default-chat" ${defaults.publicChat ? "checked" : ""}> Post orders publicly to chat</label>
           <label class="diner-inline-label"><input type="checkbox" class="diner-era-2045" ${db.era2045 ? "checked" : ""}> Use <b>2045 red</b> theme (#E64539)</label>
@@ -1947,8 +2128,9 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
       close: { label: "Close" }
     },
     render: (html) => {
-      setDialogAccent(html[0].closest(".app"), themeAccent(db));
+      setDialogAccent((html[0].closest(".app, .application") ?? html[0]), themeAccent(db));
       const root = html[0].querySelector(".diner-shell");
+      bindSourceDropTarget(root.querySelector(".diner-default-pack"), "pack");
       root.querySelector("[data-clear-auto-template]")?.addEventListener("click", async () => {
         db.defaults.autoTileTemplateId = "";
         await saveDB(db);
@@ -1966,7 +2148,7 @@ function renderCategoryEditors(diner) {
       <label>Coverage rule<select data-field="ruleType">${ruleTypeOptions(category.ruleType)}</select></label>
       <label>Required food tier<select data-field="requiredTier">${foodTierOptions(category.requiredTier)}</select></label>
       <label>Budget minimum<input type="number" min="0" step="1" data-field="minMonthly" value="${Number(category.minMonthly) || 0}"></label>
-      <label>RollTable (UUID / name / pack::name)<input type="text" list="diner-table-suggestions" data-field="tableRef" value="${esc(category.tableRef)}"></label>
+      <label>RollTable (UUID / name / pack::name)<input type="text" list="diner-table-suggestions" data-field="tableRef" value="${esc(category.tableRef)}" placeholder="Drag RollTable here or enter name/UUID"></label>
       <div class="diner-row" style="flex-wrap:nowrap">
         <label style="width:68px">Draws<input type="number" min="0" step="1" data-field="draws" value="${Number(category.draws) || 0}"></label>
         <button type="button" class="diner-btn" data-test-table="${esc(category.id)}" title="Test table"><i class="fas fa-dice"></i></button>
@@ -2118,7 +2300,7 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       close: { label: "Close" }
     },
     render: (html) => {
-      const app = html[0].closest(".app");
+      const app = (html[0].closest(".app, .application") ?? html[0]);
       setDialogAccent(app, themeAccent(db));
       const root = html[0].querySelector("[data-diner-editor]");
       const categoriesEl = root.querySelector("[data-categories]");
@@ -2126,10 +2308,17 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       const quickCategory = root.querySelector(".diner-quick-category");
       const drop = root.querySelector("[data-drop]");
 
+      const bindCategoryTableDrops = () => {
+        for (const input of categoriesEl.querySelectorAll('[data-field="tableRef"]')) {
+          bindSourceDropTarget(input, "table", () => pullCategoryFields());
+        }
+      };
       const refreshCategories = () => {
         categoriesEl.innerHTML = renderCategoryEditors(diner);
         quickCategory.innerHTML = diner.categories.map((category) => `<option value="${category.id}">${esc(category.label)}</option>`).join("");
+        bindCategoryTableDrops();
       };
+      bindCategoryTableDrops();
       const refreshItems = () => {
         itemsEl.innerHTML = renderItemEditors(diner);
       };
@@ -2381,12 +2570,8 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       const onDrop = async (event) => {
         event.preventDefault();
         drop.classList.remove("is-dragging");
-        let data;
-        try {
-          data = JSON.parse(event.dataTransfer.getData("text/plain"));
-        } catch {
-          return;
-        }
+        const data = dinerDragEventData(event);
+        if (!data) return;
         if (data?.type !== "Item") return;
         await collectEditorFields();
         const uuid = data.uuid ?? (data.pack ? `Compendium.${data.pack}.Item.${data.id}` : `Item.${data.id}`);
@@ -2485,7 +2670,7 @@ function showMenuPreview(preview, accent) {
       <div class="diner-card diner-preview-description">${sanitizePreviewDescription(preview.description) || '<p class="diner-muted">No description provided.</p>'}</div>
     </div>`,
     buttons: { close: { label: "Close" } },
-    render: html => setDialogAccent(html[0].closest(".app"), accent)
+    render: html => setDialogAccent((html[0].closest(".app, .application") ?? html[0]), accent)
   }, { width: 720 });
 }
 
@@ -2634,6 +2819,8 @@ async function executeOrder(payload) {
     throw new Error(`${actor.name} cannot afford ${item.name} (${state.cost} eb).`);
   }
 
+  const existingIds = new Set(actor.items.map(entry => entry.id));
+  let createdItems = [];
   let debited = false;
   try {
     if (state.cost > 0) {
@@ -2642,16 +2829,27 @@ async function executeOrder(payload) {
     }
 
     if (diner.deliveryMode === "inventory") {
-      await giveItem(actor, itemDoc, {
+      createdItems = await giveItem(actor, itemDoc, {
         coveredServing: Boolean(state.covered && state.applies),
         dinerId: diner.id,
         dinerName: diner.name,
         menuItemId: item.id,
         orderedDayKey: finalAllowance.dayKey,
         requestId: payload.requestId
-      });
+      }) || [];
     }
   } catch (error) {
+    try {
+      const rollbackIds = (createdItems || []).map(entry => entry?.id).filter(id => id && !existingIds.has(id));
+      if (rollbackIds.length) {
+        await actor.deleteEmbeddedDocuments("Item", rollbackIds, {
+          unloadAmmo: false,
+          deleteInstalled: true
+        });
+      }
+    } catch (itemRollbackError) {
+      console.error(`${MODULE_ID} | Failed to roll back delivered item`, itemRollbackError);
+    }
     if (debited) {
       try {
         await adjustWealth(actor, state.cost, `Diner refund: ${diner.name} — ${item.name}`);
@@ -2664,16 +2862,20 @@ async function executeOrder(payload) {
   }
 
   if (diner.publicChat) {
-    const payment = state.covered
-      ? `covered by <b>${esc(lifestyle.foodTier.label)}</b>`
-      : `paid <b>${state.cost} eb</b>`;
-    const remaining = state.covered && state.applies && !finalAllowance.unlimited
-      ? ` <span style="opacity:.75">(${finalAllowance.remaining} covered meal${finalAllowance.remaining === 1 ? "" : "s"} remaining today)</span>`
-      : "";
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: diner.name }),
-      content: `<b>${esc(actor.name)}</b> ordered <i>${esc(item.name)}</i> from <b>${esc(diner.name)}</b> — ${payment}.${remaining}`
-    });
+    try {
+      const payment = state.covered
+        ? `covered by <b>${esc(lifestyle.foodTier.label)}</b>`
+        : `paid <b>${state.cost} eb</b>`;
+      const remaining = state.covered && state.applies && !finalAllowance.unlimited
+        ? ` <span style="opacity:.75">(${finalAllowance.remaining} covered meal${finalAllowance.remaining === 1 ? "" : "s"} remaining today)</span>`
+        : "";
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ alias: diner.name }),
+        content: `<b>${esc(actor.name)}</b> ordered <i>${esc(item.name)}</i> from <b>${esc(diner.name)}</b> — ${payment}.${remaining}`
+      });
+    } catch (chatError) {
+      console.warn(`${MODULE_ID} | Order completed but receipt chat failed`, chatError);
+    }
   }
 
   return {
@@ -2786,7 +2988,7 @@ async function openDiner(dinerId, { actor = null, preview = false } = {}) {
       close: { label: "Close" }
     },
     render: (html) => {
-      const app = html[0].closest(".app");
+      const app = (html[0].closest(".app, .application") ?? html[0]);
       setDialogAccent(app, themeAccent(db));
       const root = html[0].querySelector("[data-player-diner]");
       root.addEventListener("click", async (event) => {
@@ -3007,16 +3209,32 @@ Hooks.on("deleteTile", async (tile, options, userId) => {
 
 Hooks.on("getSceneControlButtons", (controls) => {
   if (!game.user?.isGM) return;
-  const tokenControls = controls.find(control => control.name === "token");
+  if (Array.isArray(controls)) {
+    const tokenControls = controls.find(control => control.name === "token");
+    if (!tokenControls) return;
+    tokenControls.tools ||= [];
+    if (tokenControls.tools.some(tool => tool.name === "diner-manager")) return;
+    tokenControls.tools.push({
+      name: "diner-manager",
+      title: "Diner™ Manager",
+      icon: "fas fa-mug-hot",
+      button: true,
+      visible: true,
+      onClick: () => openManager()
+    });
+    return;
+  }
+  const tokenControls = controls.tokens ?? controls.token;
   if (!tokenControls) return;
-  tokenControls.tools ||= [];
-  if (tokenControls.tools.some(tool => tool.name === "diner-manager")) return;
-  tokenControls.tools.push({
+  tokenControls.tools ||= {};
+  if (tokenControls.tools["diner-manager"]) return;
+  tokenControls.tools["diner-manager"] = {
     name: "diner-manager",
     title: "Diner™ Manager",
     icon: "fas fa-mug-hot",
     button: true,
     visible: true,
-    onClick: () => openManager()
-  });
+    onChange: () => openManager()
+  };
 });
+
