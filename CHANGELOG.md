@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.3
+- **Foundry v12 Icon Fix:** Gated the Foundry core bowl-stew fallback strictly to Foundry v13+ without `cyberpunk-red-dlc`, keeping Foundry v12 on the CPR Core Koff Popper icon (`systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg`).
+- **Scrollable Editor Search Pickers:** Replaced native `<datalist>` dropdowns on both the **Quick Add Item** search and every category **RollTable** input in **Edit Diner** with Bodega/Vendit-style in-DOM scrollable search menus (showing match counts, icons, eb prices, and World/Compendium source badges), fixing Electron/Chromium editor lockups on large compendium lists.
+- **2077 CitiNet Visual Polish:** Aligned the 2077 theme with Bodega and Vendit (`#0F1519` cyan-grid shell, clipped `#F8EC32` yellow banner with `#0D1113` title, `#151B1F` cards with yellow left accent bars, and cyan-edged clipped buttons) while preserving the validated 2045 RED palette untouched.
+
+## 1.2.2
+- **Main Manager Scene Grouping & Filters:** Grouped Diners into collapsible Scene folders (pinning the Current Scene first, followed by other scenes and Mobile / Unassigned), with live search, filter chips (`All`, `This Scene`, `Bound`, `Unbound`, `Mobile`), Expand/Collapse All, and Copy Script buttons.
+- **Per-Diner & Per-Tile Unbinding:** Added a per-Diner **Unbind Tile(s)** button and a top-bar **Unbind Selected Tile(s)** button to the main Manager, plus a **Bound Tiles** modal (when no matching canvas Tile is selected) with individual per-Tile unlink, **Prune Missing**, and confirmed **Unbind All**. Added **Prune Missing**, `MISSING` badges, and an **Unbind All** confirmation prompt to the Diner Editor.
+- **2045 RED Visual Polish:** Updated the 2045 RED theme across all Diner dialogs (Manager, Editor, Options, Create Menu Item, Player Menu, Item Preview, Lifestyle Override, and Bound Tiles) to match Bodega, Vendit, and Holophone with neutral dark slate (`#0F1519` / `#1B1F21`), `#E64539` crimson accents, and `#888888` / `#B4BABE` steel-grey highlights.
+- **Foundry v12/v13 Compatibility:** Gated `DialogV2` to Foundry v13+ (`game.release.generation >= 13`) so Foundry v12 stays on native V1 `Dialog`, hardened RollTable cloning with fallback formulas for v13, and added a safe icon fallback when CPR DLC is inactive on CPR 0.93.0.
+- **Marketplace Hygiene:** Stripped trademark symbols from all UI labels, macros (renaming legacy `Diner™ ...` macros and the `Diner™ Menu Items` folder cleanly in place), `extras/` macro JSONs, and `README.md`; added `"readme": "README.md"` to `module.json`.
+
 ## 1.2.1 
 - Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
 - Updated `getSceneControlButtons` to support Foundry v13's object-based scene controls (`tokens` / `onChange`) alongside v12's array format.
