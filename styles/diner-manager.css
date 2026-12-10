@@ -1,4 +1,4 @@
-/* Diner™ Manager — Bodega/Vendit neon chrome */
+/* Diner Manager — Bodega/Vendit neon chrome */
 .diner-manager-dialog {
   --diner-accent: #00fff7;
   --diner-hover: #ffdd00;
@@ -548,7 +548,7 @@
 }
 
 /* -------------------------------------------------------------------------
- * v1.1.0 — Bodega™ / Vendit™ / CHOOM TRADE visual unification
+ * v1.1.0 — Bodega / Vendit / CHOOM TRADE visual unification
  * ---------------------------------------------------------------------- */
 .diner-manager-dialog {
   --diner-bg: #080b0d;
@@ -1206,8 +1206,8 @@
 /* Read-only menu descriptions; order buttons keep their existing behavior. */
 .diner-preview-image { padding:0 !important; margin:0; width:48px; height:48px; border:0 !important; background:transparent !important; cursor:pointer; }
 .diner-preview-name { display:block; width:auto; max-width:100%; padding:0 !important; margin:0; border:0 !important; background:transparent !important; color:var(--diner-accent) !important; text-align:left; cursor:pointer; }
-.diner-preview-name:hover { color:#FFDD00 !important; text-decoration:underline; }
-.diner-preview-image:focus-visible, .diner-preview-name:focus-visible { outline:2px solid #FFDD00; outline-offset:2px; }
+.diner-preview-name:hover { color:var(--diner-hover, #FFDD00) !important; text-decoration:underline; }
+.diner-preview-image:focus-visible, .diner-preview-name:focus-visible { outline:2px solid var(--diner-hover, #FFDD00); outline-offset:2px; }
 .diner-preview-head { display:flex; align-items:center; gap:14px; }
 .diner-preview-head img { width:72px; height:72px; object-fit:contain; }
 .diner-preview-description { max-height:55vh; overflow:auto; overflow-wrap:anywhere; }
@@ -1329,4 +1329,714 @@
 .diner-shell .drop-hover {
   border-color: var(--diner-hover) !important;
   box-shadow: 0 0 0 1px var(--diner-hover), 0 0 10px color-mix(in srgb, var(--diner-hover) 35%, transparent) !important;
+}
+
+
+/* -------------------------------------------------------------------------
+ * v1.2.2 — Manager Scene Groups, Search/Filters & 2045 RED Visual Polish
+ * ---------------------------------------------------------------------- */
+.diner-shell .diner-manager-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.diner-shell .diner-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.diner-shell .diner-filter-chip {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  margin: 0 !important;
+  padding: 0 10px !important;
+  border: 1px solid color-mix(in srgb, var(--diner-accent) 55%, #3a4145) !important;
+  border-radius: 6px !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  color: var(--diner-muted) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 28px !important;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.diner-shell .diner-filter-chip:hover {
+  color: var(--diner-hover) !important;
+  border-color: var(--diner-hover) !important;
+}
+
+.diner-shell .diner-filter-chip.is-active {
+  color: #0d1113 !important;
+  background: var(--diner-accent) !important;
+  border-color: var(--diner-accent) !important;
+}
+
+.diner-shell .diner-scene-group {
+  border: 1px solid color-mix(in srgb, var(--diner-accent) 52%, #3a4145);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+}
+
+.diner-shell .diner-scene-group.is-current-scene {
+  border-color: var(--diner-accent);
+}
+
+.diner-shell .diner-scene-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  cursor: pointer;
+  list-style: none;
+  background: color-mix(in srgb, var(--diner-accent) 9%, rgba(0, 0, 0, 0.62));
+  color: var(--diner-accent);
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.diner-shell .diner-scene-group-header::-webkit-details-marker {
+  display: none;
+}
+
+.diner-shell .diner-scene-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diner-shell .diner-scene-group-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--diner-accent) 60%, transparent);
+  background: rgba(0, 0, 0, 0.52);
+  color: var(--diner-text);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.diner-shell .diner-scene-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+}
+
+.diner-shell .diner-manager-entry-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.diner-shell .diner-entry-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.diner-shell .diner-entry-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.diner-shell .diner-entry-actions {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.diner-shell .diner-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #57656c;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--diner-muted);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.diner-shell .diner-badge-accent {
+  border-color: var(--diner-accent);
+  color: var(--diner-accent);
+}
+
+.diner-shell .diner-badge-warn {
+  border-color: var(--diner-hover);
+  color: var(--diner-hover);
+}
+
+.diner-shell .diner-bound-tag {
+  color: var(--diner-accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (max-width: 820px) {
+  .diner-shell .diner-manager-controls {
+    grid-template-columns: 1fr;
+  }
+  .diner-shell .diner-entry-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* 2045 RED — Neutral Dark Slate (#0F1519 / #1B1F21), Crimson (#E64539), Steel Grey (#888888 / #B4BABE) */
+.diner-manager-dialog[data-diner-era="2045"] {
+  --diner-accent: #e64539;
+  --diner-hover: #b4babe;
+  --diner-bg: #0f1519;
+  --diner-panel: #1b1f21;
+  --diner-panel-soft: #1b1f21;
+  --diner-text: #e7edef;
+  --diner-muted: #a6adb1;
+  --diner-line: #3a4145;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .window-header {
+  background: #0b1013 !important;
+  border-color: #3a4145 !important;
+  box-shadow: inset 0 3px 0 #e64539 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .window-content {
+  background-color: #0f1519 !important;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.032) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+  background-position: 0 0 !important;
+  border-color: #3a4145 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-header,
+.diner-manager-dialog[data-diner-era="2045"] .diner-card,
+.diner-manager-dialog[data-diner-era="2045"] .diner-section,
+.diner-manager-dialog[data-diner-era="2045"] .diner-menu-category {
+  background: #1b1f21 !important;
+  border-color: #3a4145 !important;
+  border-left: 3px solid #e64539 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-header::after {
+  background: #888888;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-brand-rule {
+  background: linear-gradient(90deg, #e64539, #888888, transparent);
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-section::before,
+.diner-manager-dialog[data-diner-era="2045"] .diner-card::before {
+  background: #888888;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-logo {
+  border-color: #888888;
+  background: #0b1013;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-scene-group {
+  border-color: #3a4145;
+  background: #0b1013;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-scene-group.is-current-scene {
+  border-color: #e64539;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-scene-group-header {
+  background: #1b1f21;
+  color: #e64539;
+  border-bottom: 1px solid #3a4145;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-scene-group-count {
+  border-color: #888888;
+  background: #0b1013;
+  color: #e7edef;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-manager-entry,
+.diner-manager-dialog[data-diner-era="2045"] .diner-menu-item,
+.diner-manager-dialog[data-diner-era="2045"] .diner-pill,
+.diner-manager-dialog[data-diner-era="2045"] .diner-bound-tile-row,
+.diner-manager-dialog[data-diner-era="2045"] .diner-tile-status,
+.diner-manager-dialog[data-diner-era="2045"] .diner-note {
+  background: #0b1013 !important;
+  border-color: #3a4145 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-tile-status,
+.diner-manager-dialog[data-diner-era="2045"] .diner-note {
+  border-left: 3px solid #888888 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] input,
+.diner-manager-dialog[data-diner-era="2045"] select,
+.diner-manager-dialog[data-diner-era="2045"] textarea {
+  background: #0b1013 !important;
+  color: #e7edef !important;
+  border-color: #3a4145 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] input:focus,
+.diner-manager-dialog[data-diner-era="2045"] select:focus,
+.diner-manager-dialog[data-diner-era="2045"] textarea:focus {
+  border-color: #888888 !important;
+  outline: 1px solid #888888 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .dialog-button,
+.diner-manager-dialog[data-diner-era="2045"] .form-footer button,
+.diner-manager-dialog[data-diner-era="2045"] .diner-btn {
+  background: #1b1f21 !important;
+  color: #e64539 !important;
+  border: 1px solid #3a4145 !important;
+  border-left: 2px solid #888888 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .dialog-button:hover,
+.diner-manager-dialog[data-diner-era="2045"] .dialog-button:focus,
+.diner-manager-dialog[data-diner-era="2045"] .form-footer button:hover,
+.diner-manager-dialog[data-diner-era="2045"] .form-footer button:focus,
+.diner-manager-dialog[data-diner-era="2045"] .diner-btn:hover:not([disabled]),
+.diner-manager-dialog[data-diner-era="2045"] .diner-btn:focus:not([disabled]) {
+  color: #0d1113 !important;
+  background: #888888 !important;
+  border-color: #888888 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-filter-chip {
+  background: #0b1013 !important;
+  border-color: #3a4145 !important;
+  color: #a6adb1 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-filter-chip.is-active {
+  background: #e64539 !important;
+  border-color: #e64539 !important;
+  color: #0d1113 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-badge {
+  background: #1b1f21;
+  border-color: #888888;
+  color: #b4babe;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-badge-accent {
+  border-color: #e64539;
+  color: #e64539;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-badge-warn {
+  border-color: #e64539;
+  color: #e64539;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-menu-category-header {
+  background: #23282b !important;
+  border-bottom-color: #3a4145 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-warning {
+  color: #e7edef !important;
+  border-color: #e64539 !important;
+  box-shadow: none !important;
+}
+
+
+/* -------------------------------------------------------------------------
+ * v1.2.3 — Scrollable In-DOM Search Dropdowns + Bodega/Vendit 2077 Polish
+ * (2045 RED styles above remain untouched)
+ * ---------------------------------------------------------------------- */
+.diner-shell .diner-search-wrap {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+
+.diner-shell .diner-search-results {
+  position: relative;
+  z-index: 40;
+  margin-top: 4px;
+  max-height: 230px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px;
+  background: #0b1013;
+  border: 1px solid var(--diner-accent);
+  border-radius: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--diner-accent) #0b1013;
+}
+
+.diner-shell .diner-search-results[hidden] {
+  display: none !important;
+}
+
+.diner-shell .diner-search-count {
+  padding: 3px 6px 5px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #34464e;
+  color: var(--diner-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.diner-shell .diner-search-hit {
+  display: grid !important;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100% !important;
+  min-height: 34px !important;
+  margin: 0 0 3px !important;
+  padding: 4px 7px !important;
+  background: #151b1f !important;
+  color: var(--diner-text) !important;
+  border: 1px solid #34464e !important;
+  border-left: 2px solid var(--diner-hover) !important;
+  border-radius: 2px !important;
+  text-align: left !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.diner-shell .diner-search-hit.is-table {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+
+.diner-shell .diner-search-hit:last-child {
+  margin-bottom: 0 !important;
+}
+
+.diner-shell .diner-search-hit:hover,
+.diner-shell .diner-search-hit:focus {
+  border-color: var(--diner-accent) !important;
+  background: #1a2329 !important;
+  color: var(--diner-hover) !important;
+  outline: none !important;
+}
+
+.diner-shell .diner-search-hit img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border: 1px solid #34464e;
+  border-radius: 2px;
+}
+
+.diner-shell .diner-search-hit .hit-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diner-shell .diner-search-hit .hit-price {
+  color: var(--diner-hover);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.diner-shell .diner-search-hit .hit-src {
+  color: var(--diner-accent);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: 1px solid #34464e;
+  background: #0b1013;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-search-hit {
+  background: #1b1f21 !important;
+  border-color: #3a4145 !important;
+  border-left-color: #e64539 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-search-hit:hover {
+  background: #23282b !important;
+  border-color: #888888 !important;
+  color: #e64539 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-search-hit .hit-price {
+  color: #e64539;
+}
+
+.diner-manager-dialog[data-diner-era="2045"] .diner-search-hit .hit-src {
+  color: #b4babe;
+  border-color: #3a4145;
+}
+
+/* Keep category editor rows tidy on desktop widths */
+.diner-shell .diner-category-editor {
+  grid-template-columns: minmax(130px, 1fr) minmax(130px, 0.9fr) minmax(135px, 1fr) minmax(82px, 0.5fr) minmax(190px, 1.4fr) auto;
+  align-items: start;
+}
+
+/* 2077 CITINET — Bodega / Vendit Visual Language (Yellow Banner, Slate Grid, Cyan Accents) */
+.diner-manager-dialog[data-diner-era="2077"] {
+  --diner-accent: #00e2ff;
+  --diner-hover: #f8ec32;
+  --diner-bg: #0f1519;
+  --diner-panel: #151b1f;
+  --diner-panel-soft: #1a2329;
+  --diner-text: #e7edef;
+  --diner-muted: #b8c3c8;
+  --diner-line: #34464e;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .window-header {
+  background: #0b1013 !important;
+  border: 1px solid #34464e !important;
+  border-top: 3px solid #f8ec32 !important;
+  border-bottom: 1px solid #34464e !important;
+  border-radius: 4px 4px 0 0 !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45) !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .window-content {
+  background-color: #0f1519 !important;
+  background-image:
+    linear-gradient(rgba(0, 226, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 226, 255, 0.035) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+  background-position: 0 0 !important;
+  border-left: 1px solid #34464e !important;
+  border-right: 1px solid #34464e !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .dialog-buttons,
+.diner-manager-dialog[data-diner-era="2077"] .form-footer {
+  background: #0b1013 !important;
+  border: 1px solid #34464e !important;
+  border-top: 2px solid #f8ec32 !important;
+  border-radius: 0 0 4px 4px !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-header {
+  background: #f8ec32 !important;
+  color: #0d1113 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 97% 100%, 0 100%);
+  padding: 10px 16px !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-header::after,
+.diner-manager-dialog[data-diner-era="2077"] .diner-brand-rule {
+  display: none !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-kicker,
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-title,
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-title span,
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-subtitle,
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-entry-name,
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-muted {
+  color: #0d1113 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-header .diner-logo {
+  background: #0b1013 !important;
+  border: 2px solid #0d1113 !important;
+  border-radius: 3px !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-card,
+.diner-manager-dialog[data-diner-era="2077"] .diner-section,
+.diner-manager-dialog[data-diner-era="2077"] .diner-menu-category {
+  background: #151b1f !important;
+  border: 1px solid #34464e !important;
+  border-left: 3px solid #f8ec32 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-section::before,
+.diner-manager-dialog[data-diner-era="2077"] .diner-card::before {
+  display: none !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-section-title,
+.diner-manager-dialog[data-diner-era="2077"] .diner-entry-name,
+.diner-manager-dialog[data-diner-era="2077"] .diner-menu-category-header {
+  color: #f8ec32 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-scene-group {
+  border: 1px solid #34464e !important;
+  border-radius: 2px !important;
+  background: rgba(0, 0, 0, 0.22) !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-scene-group.is-current-scene {
+  border-color: #34464e !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-scene-group-header {
+  background: #1a2329 !important;
+  color: #f8ec32 !important;
+  border-bottom: 1px solid #34464e !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-scene-group-header i {
+  color: #00e2ff;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-scene-group-count {
+  border: 1px solid #00e2ff !important;
+  border-radius: 2px !important;
+  background: #0b1013 !important;
+  color: #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-manager-entry {
+  background: #151b1f !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-entry-id,
+.diner-manager-dialog[data-diner-era="2077"] .diner-bound-tag {
+  color: #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-badge {
+  background: #0b1013;
+  border-color: #00e2ff;
+  color: #00e2ff;
+  border-radius: 2px;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-badge-accent {
+  border-color: #f8ec32;
+  color: #f8ec32;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] input,
+.diner-manager-dialog[data-diner-era="2077"] select,
+.diner-manager-dialog[data-diner-era="2077"] textarea {
+  background: #0b1013 !important;
+  color: #e7edef !important;
+  border: 1px solid #34464e !important;
+  border-radius: 2px !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] input:focus,
+.diner-manager-dialog[data-diner-era="2077"] select:focus,
+.diner-manager-dialog[data-diner-era="2077"] textarea:focus {
+  border-color: #00e2ff !important;
+  outline: none !important;
+  box-shadow: 0 0 0 1px #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .dialog-button,
+.diner-manager-dialog[data-diner-era="2077"] .form-footer button,
+.diner-manager-dialog[data-diner-era="2077"] .diner-btn {
+  background: #151b1f !important;
+  color: #f8ec32 !important;
+  border: 1px solid #34464e !important;
+  border-left: 2px solid #00e2ff !important;
+  border-radius: 2px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .dialog-button:hover,
+.diner-manager-dialog[data-diner-era="2077"] .dialog-button:focus,
+.diner-manager-dialog[data-diner-era="2077"] .form-footer button:hover,
+.diner-manager-dialog[data-diner-era="2077"] .form-footer button:focus,
+.diner-manager-dialog[data-diner-era="2077"] .diner-btn:hover:not([disabled]),
+.diner-manager-dialog[data-diner-era="2077"] .diner-btn:focus:not([disabled]) {
+  color: #0b1013 !important;
+  background: #00e2ff !important;
+  border-color: #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-danger-btn {
+  border-left-color: #ff5b6e !important;
+  color: #ff8a98 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-danger-btn:hover:not([disabled]) {
+  background: #ff5b6e !important;
+  border-color: #ff5b6e !important;
+  color: #120507 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-filter-chip {
+  background: #0b1013 !important;
+  color: #e7edef !important;
+  border: 1px solid #34464e !important;
+  border-bottom: 2px solid #00e2ff !important;
+  border-radius: 2px !important;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-filter-chip.is-active {
+  background: #f8ec32 !important;
+  color: #0d1113 !important;
+  border-color: #f8ec32 !important;
+  border-bottom-color: #0b1013 !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-filter-chip:hover {
+  background: #00e2ff !important;
+  color: #0b1013 !important;
+  border-color: #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-pill,
+.diner-manager-dialog[data-diner-era="2077"] .diner-menu-item,
+.diner-manager-dialog[data-diner-era="2077"] .diner-bound-tile-row,
+.diner-manager-dialog[data-diner-era="2077"] .diner-tile-status,
+.diner-manager-dialog[data-diner-era="2077"] .diner-note {
+  background: #0b1013 !important;
+  border-color: #34464e !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-tile-status,
+.diner-manager-dialog[data-diner-era="2077"] .diner-note {
+  border-left: 3px solid #00e2ff !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-menu-category-header {
+  background: #1a2329 !important;
+  border-bottom: 1px solid #34464e !important;
+}
+
+.diner-manager-dialog[data-diner-era="2077"] .diner-code {
+  background: #0b1013 !important;
+  color: #f8ec32 !important;
+  border-color: #34464e !important;
+  border-radius: 2px !important;
 }
