@@ -1,7 +1,7 @@
 const MODULE_ID = "diner-manager";
 const SETTING_DB = "db";
 const SETTING_MEAL_LEDGER = "mealLedger";
-const MODULE_VERSION = "1.2.1";
+const MODULE_VERSION = "1.2.3";
 const DB_VERSION = 6;
 const MEAL_LEDGER_VERSION = 1;
 const THEME_2077 = "#00FFF7";
@@ -10,7 +10,7 @@ const DEFAULT_ACCENT = THEME_2077;
 const HOVER_ACCENT = "#FFDD00";
 const CPR_DLC_KOFF_POPPER = "modules/cyberpunk-red-dlc/icons/dlc/gear/koff-popper.svg";
 const CPR_CORE_KOFF_POPPER = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
-const FALLBACK_DINER_ICON = "systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg";
+const FALLBACK_DINER_ICON = "icons/consumables/food/bowl-stew-brown.webp";
 let DEFAULT_DINER_ICON = CPR_CORE_KOFF_POPPER;
 const LEGACY_DINER_ICONS = new Set([
   FALLBACK_DINER_ICON,
@@ -20,8 +20,8 @@ const LEGACY_DINER_ICONS = new Set([
 
 function resolveDefaultDinerIcon() {
   if (game.modules?.get("cyberpunk-red-dlc")?.active) return CPR_DLC_KOFF_POPPER;
-  const isCpr093Plus = foundry?.utils?.isNewerVersion?.(game.system?.version ?? "0", "0.92.99");
-  return isCpr093Plus ? FALLBACK_DINER_ICON : CPR_CORE_KOFF_POPPER;
+  if (Number(game.release?.generation ?? 12) >= 13) return FALLBACK_DINER_ICON;
+  return CPR_CORE_KOFF_POPPER;
 }
 const DEFAULT_AUTO_TILE_KEYWORDS = "diner,restaurant,cafe,coffee,food truck,food stand,vendor";
 const DEFAULT_COVERED_ORDERS_PER_DAY = 3;
@@ -729,9 +729,16 @@ async function resolveItem(uuid) {
 
 
 async function getOrCreateMenuItemFolder() {
-  let folder = game.folders?.find?.(candidate => candidate.type === "Item" && candidate.name === "Diner™ Menu Items") ?? null;
-  if (!folder) folder = await Folder.create({ name: "Diner™ Menu Items", type: "Item", sorting: "a" });
-  return folder;
+  const folderName = "Diner Menu Items";
+  const legacyName = "Diner\u2122 Menu Items";
+  let folder = game.folders?.find?.(candidate => candidate.type === "Item" && (candidate.name === folderName || candidate.name === legacyName)) ?? null;
+  if (folder) {
+    if (folder.name === legacyName) {
+      try { await folder.update({ name: folderName }); } catch {}
+    }
+    return folder;
+  }
+  return Folder.create({ name: folderName, type: "Item", sorting: "a" });
 }
 
 function buildDinerCreatedItemData(values = {}) {
@@ -1057,7 +1064,7 @@ async function openCreateMenuItem({ diner, db, categoryId = null, onCreated = nu
     </div>`;
 
   return openDialog({
-    title: "Diner™ — Create Menu Item",
+    title: "Diner — Create Menu Item",
     content,
     buttons: {
       create: {
@@ -1241,33 +1248,46 @@ async function findItemAnywhere(name, preferredPack = "") {
 
 async function buildItemSuggestions() {
   if (itemSuggestionCache) return itemSuggestionCache;
-  const seen = new Set();
+  const seenUuid = new Set();
   const suggestions = [];
 
   for (const item of game.items) {
     const name = item.name?.trim();
-    const key = name?.toLowerCase();
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    suggestions.push(name);
+    if (!name || !item.uuid || seenUuid.has(item.uuid)) continue;
+    seenUuid.add(item.uuid);
+    suggestions.push({
+      uuid: item.uuid,
+      name,
+      img: item.img || "icons/svg/item-bag.svg",
+      price: getItemMarketValue(item),
+      source: "World"
+    });
   }
 
   for (const pack of game.packs.filter((candidate) => candidate.documentName === "Item")) {
     try {
-      const index = await pack.getIndex({ fields: ["name"] });
+      const index = await pack.getIndex({ fields: ["name", "img", "system.price"] });
       for (const entry of index) {
         const name = entry.name?.trim();
-        const key = name?.toLowerCase();
-        if (!name || seen.has(key)) continue;
-        seen.add(key);
-        suggestions.push(name);
+        if (!name) continue;
+        const uuid = `Compendium.${pack.collection}.Item.${entry._id}`;
+        if (seenUuid.has(uuid)) continue;
+        seenUuid.add(uuid);
+        const price = Math.max(0, Number(entry.system?.price?.market ?? entry.system?.price ?? 0) || 0);
+        suggestions.push({
+          uuid,
+          name,
+          img: entry.img || "icons/svg/item-bag.svg",
+          price,
+          source: pack.title || pack.collection
+        });
       }
     } catch (error) {
       console.warn(`${MODULE_ID} | Item suggestions failed for ${pack.collection}`, error);
     }
   }
 
-  itemSuggestionCache = suggestions.sort((a, b) => a.localeCompare(b));
+  itemSuggestionCache = suggestions.sort((a, b) => a.name.localeCompare(b.name));
   return itemSuggestionCache;
 }
 
@@ -1408,26 +1428,30 @@ async function buildTableSuggestions() {
 
   for (const table of game.tables) {
     const name = table.name?.trim();
-    if (!name || seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase());
-    values.push(name);
+    const key = `world:${name?.toLowerCase()}`;
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    values.push({ ref: name, name, source: "World" });
   }
 
   for (const pack of game.packs.filter((candidate) => candidate.documentName === "RollTable")) {
     try {
       const index = await pack.getIndex({ fields: ["name"] });
       for (const entry of index) {
-        const display = `${pack.collection}::${entry.name}`;
-        if (seen.has(display.toLowerCase())) continue;
-        seen.add(display.toLowerCase());
-        values.push(display);
+        const name = entry.name?.trim();
+        if (!name) continue;
+        const ref = `${pack.collection}::${name}`;
+        const key = ref.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        values.push({ ref, name, source: pack.title || pack.collection });
       }
     } catch (error) {
       console.warn(`${MODULE_ID} | Table suggestions failed for ${pack.collection}`, error);
     }
   }
 
-  tableSuggestionCache = values.sort((a, b) => a.localeCompare(b));
+  tableSuggestionCache = values.sort((a, b) => a.name.localeCompare(b.name));
   return tableSuggestionCache;
 }
 
@@ -1494,7 +1518,10 @@ async function rollCategoryItems(category) {
   if (!sourceTable) throw new Error(`RollTable not found: ${category.tableRef}`);
   let table = sourceTable;
   try {
-    table = await sourceTable.clone({}, { save: false });
+    const resultList = Array.from(sourceTable.results ?? []);
+    const totalWeight = resultList.reduce((sum, r) => sum + Math.max(1, Number(r.weight) || 1), 0);
+    const safeFormula = String(sourceTable.formula || "").trim() || `1d${Math.max(1, totalWeight)}`;
+    table = await sourceTable.clone({ replacement: true, formula: safeFormula }, { save: false });
     for (const res of table.results ?? []) res.updateSource({ drawn: false });
   } catch {}
 
@@ -1747,13 +1774,13 @@ function bindAutoTileHook() {
 
 async function openFromTileContext(context = {}) {
   const tile = await resolveTileContext(context);
-  if (!tile) return ui.notifications.warn("Diner™ could not identify the triggering Tile.");
+  if (!tile) return ui.notifications.warn("Diner could not identify the triggering Tile.");
   const dinerId = dinerIdFromTile(tile);
   if (!dinerId) return ui.notifications.warn("This Tile is not bound to a Diner.");
   return openDiner(dinerId, { actor: context?.actor ?? null });
 }
 
-function forceDialogChrome(app, accent) {
+function forceDialogChrome(app) {
   const element = app?.element?.[0] ?? app;
   if (!element) return;
   const footer = element.querySelector(".dialog-buttons, .form-footer");
@@ -1767,33 +1794,17 @@ function forceDialogChrome(app, accent) {
     footer.style.justifyContent = "flex-end";
     footer.style.gap = "8px";
   }
-  for (const button of element.querySelectorAll(".dialog-buttons .dialog-button, .form-footer button")) {
-    Object.assign(button.style, {
-      background: "rgba(0,0,0,.5)",
-      color: accent,
-      border: `1px solid ${accent}`,
-      borderRadius: "10px",
-      padding: "6px 12px",
-      fontWeight: "800",
-      fontFamily: "inherit",
-      fontSize: "14px",
-      height: "36px",
-      minHeight: "36px",
-      maxHeight: "36px",
-      width: "auto",
-      minWidth: "96px",
-      lineHeight: "1.2",
-      flex: "0 0 auto"
-    });
-  }
 }
 
 function setDialogAccent(app, accent) {
   const element = app?.element?.[0] ?? app;
   if (!element) return;
+  const resolvedAccent = accent || DEFAULT_ACCENT;
+  const is2045 = String(resolvedAccent).toUpperCase() === THEME_2045;
   element.classList.add("diner-manager-dialog");
-  element.style.setProperty("--diner-accent", accent || DEFAULT_ACCENT);
-  forceDialogChrome(element, accent || DEFAULT_ACCENT);
+  element.dataset.dinerEra = is2045 ? "2045" : "2077";
+  element.style.setProperty("--diner-accent", resolvedAccent);
+  forceDialogChrome(element);
 }
 
 function applyThemeToOpenDialogs(accent) {
@@ -1820,7 +1831,7 @@ function guardDinerDialogRoot(appEl) {
 }
 
 function openDialog(config, options = {}) {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  const DialogV2 = Number(game.release?.generation ?? 12) >= 13 ? foundry?.applications?.api?.DialogV2 : null;
   if (DialogV2) {
     const buttons = Object.entries(config.buttons ?? {}).map(([action, spec]) => ({
       action,
@@ -1828,13 +1839,13 @@ function openDialog(config, options = {}) {
       icon: spec.icon,
       default: action === config.default,
       callback: typeof spec.callback === "function"
-        ? async (event, button, dialog) => spec.callback([dialog.element], event)
+        ? async (event, button, dialog) => spec.callback([dialog?.element ?? dialog], event)
         : undefined
     }));
     const position = { height: "auto" };
     if (options.width) position.width = Math.min(Number(options.width), Math.max(520, window.innerWidth - 28));
     const dialog = new DialogV2({
-      window: { title: config.title ?? "Diner™", resizable: options.resizable !== false },
+      window: { title: config.title ?? "Diner", resizable: options.resizable !== false },
       content: config.content ?? "",
       buttons,
       position,
@@ -1865,7 +1876,7 @@ function openDialog(config, options = {}) {
 }
 
 async function confirmDialog(title, content) {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  const DialogV2 = Number(game.release?.generation ?? 12) >= 13 ? foundry?.applications?.api?.DialogV2 : null;
   if (DialogV2?.confirm) {
     return Boolean(await DialogV2.confirm({
       window: { title },
@@ -1912,7 +1923,7 @@ async function openLifestyleOverride(actor = getActorFromContext()) {
     </div>`;
 
   openDialog({
-    title: `Diner™ Lifestyle — ${actor.name}`,
+    title: `Diner Lifestyle — ${actor.name}`,
     content,
     buttons: {
       save: {
@@ -1944,33 +1955,305 @@ async function openLifestyleOverride(actor = getActorFromContext()) {
   }, { width: 660 });
 }
 
-function renderManagerList(db) {
-  const diners = Object.values(db.diners).sort((a, b) => a.name.localeCompare(b.name));
-  if (!diners.length) return `<div class="diner-card diner-muted">No diners yet. Create one for a restaurant, bar, food truck, cart, or street vendor.</div>`;
+async function pruneMissingTiles(diner) {
+  const rows = await boundTileInfo(diner);
+  const missingUuids = rows.filter((row) => !row.exists).map((row) => row.uuid);
+  if (!missingUuids.length) return 0;
+  const missingSet = new Set(missingUuids);
+  diner.tileUuids = (diner.tileUuids || []).filter((uuid) => !missingSet.has(uuid));
+  return missingUuids.length;
+}
 
-  return diners.map((diner) => {
-    const availability = diner.sceneOnly ? (diner.sceneName || diner.sceneId || "Scene locked") : "Any scene / mobile";
+function sceneIdFromTileUuid(uuid) {
+  const match = String(uuid || "").match(/^Scene\.([^.]+)\.Tile\./);
+  return match ? match[1] : null;
+}
+
+function dinerSceneMeta(diner) {
+  const currentSceneId = canvas?.scene?.id ?? null;
+  const tileSceneIds = [...new Set((diner.tileUuids || []).map(sceneIdFromTileUuid).filter(Boolean))];
+  const sceneIds = new Set(tileSceneIds);
+  if (diner.sceneOnly && diner.sceneId) sceneIds.add(diner.sceneId);
+
+  const inCurrentScene = Boolean(currentSceneId && (sceneIds.has(currentSceneId) || (!diner.sceneOnly && tileSceneIds.includes(currentSceneId))));
+  let groupKey = "mobile";
+  let groupLabel = "Mobile / Unassigned";
+  let groupSort = 2;
+
+  if (diner.sceneOnly && diner.sceneId) {
+    const sc = game.scenes?.get?.(diner.sceneId);
+    groupKey = `scene:${diner.sceneId}`;
+    groupLabel = sc?.name || diner.sceneName || `Scene (${diner.sceneId})`;
+    groupSort = diner.sceneId === currentSceneId ? 0 : 1;
+  } else if (tileSceneIds.length === 1) {
+    const sid = tileSceneIds[0];
+    const sc = game.scenes?.get?.(sid);
+    groupKey = `scene:${sid}`;
+    groupLabel = sc?.name || `Scene (${sid})`;
+    groupSort = sid === currentSceneId ? 0 : 1;
+  } else if (tileSceneIds.length > 1) {
+    if (currentSceneId && tileSceneIds.includes(currentSceneId)) {
+      groupKey = `scene:${currentSceneId}`;
+      groupLabel = canvas.scene.name || "Current Scene";
+      groupSort = 0;
+    } else {
+      groupKey = "multi-scene";
+      groupLabel = "Multi-Scene / Mobile";
+      groupSort = 1.5;
+    }
+  }
+
+  return { groupKey, groupLabel, groupSort, inCurrentScene, tileSceneIds, isMobile: !diner.sceneOnly };
+}
+
+async function openBoundTilesModal(dinerId, { db = null, parentRefresh = null } = {}) {
+  if (!game.user.isGM) return;
+  db ??= await loadDB();
+  const diner = db.diners[dinerId];
+  if (!diner) return ui.notifications.warn(`Diner not found: ${dinerId}`);
+
+  const content = `
+    <div class="diner-shell diner-bound-modal" data-bound-modal="${esc(diner.id)}">
+      <div class="diner-header diner-brand-header">
+        <img class="diner-logo" src="${esc(diner.img || DEFAULT_DINER_ICON)}">
+        <div class="diner-brand-copy" style="flex:1">
+          <div class="diner-kicker">TILE BINDING MANAGER</div>
+          <div class="diner-title">${esc(diner.name)}</div>
+          <div class="diner-subtitle">Unbind individual Tiles, selected canvas Tiles, or prune deleted Tile links.</div>
+        </div>
+      </div>
+      <div class="diner-section">
+        <div class="diner-toolbar diner-bound-toolbar">
+          <span>Bound Tiles: <b data-modal-tile-count>${(diner.tileUuids || []).length}</b></span>
+          <div class="diner-row">
+            <button type="button" class="diner-btn" data-modal-bind-selected><i class="fas fa-link"></i> Bind Selected</button>
+            <button type="button" class="diner-btn" data-modal-unbind-selected><i class="fas fa-unlink"></i> Unbind Selected</button>
+            <button type="button" class="diner-btn" data-modal-prune-missing><i class="fas fa-broom"></i> Prune Missing</button>
+            <button type="button" class="diner-btn diner-danger-btn" data-modal-unbind-all><i class="fas fa-trash"></i> Unbind All</button>
+          </div>
+        </div>
+        <div class="diner-bound-tile-list" data-modal-tile-list><div class="diner-muted">Loading bound Tiles…</div></div>
+      </div>
+    </div>`;
+
+  return openDialog({
+    title: `Bound Tiles — ${diner.name}`,
+    content,
+    buttons: { close: { label: "Close" } },
+    render: (html) => {
+      const app = html[0].closest(".app, .application") ?? html[0];
+      setDialogAccent(app, themeAccent(db));
+      const root = html[0].querySelector("[data-bound-modal]");
+      const list = root.querySelector("[data-modal-tile-list]");
+      const countEl = root.querySelector("[data-modal-tile-count]");
+      const pruneBtn = root.querySelector("[data-modal-prune-missing]");
+      const unbindAllBtn = root.querySelector("[data-modal-unbind-all]");
+
+      const refreshList = async () => {
+        const rows = await boundTileInfo(diner);
+        const missingCount = rows.filter((r) => !r.exists).length;
+        if (countEl) countEl.textContent = String(rows.length);
+        if (pruneBtn) pruneBtn.disabled = missingCount === 0;
+        if (unbindAllBtn) unbindAllBtn.disabled = rows.length === 0;
+        if (!rows.length) {
+          list.innerHTML = `<div class="diner-muted">No Tiles are bound to this Diner.</div>`;
+          return;
+        }
+        list.innerHTML = rows.map((row) => `<div class="diner-bound-tile-row ${row.exists ? "" : "is-missing"}">
+          <div class="diner-bound-tile-copy">
+            <b>${esc(row.tileName)}${row.exists ? "" : ' <span class="diner-badge diner-badge-warn">MISSING</span>'}</b>
+            <span>${esc(row.sceneName)}</span>
+            <code>${esc(row.uuid)}</code>
+          </div>
+          <button type="button" class="diner-btn diner-icon-btn" data-modal-unbind-uuid="${esc(row.uuid)}" title="Unbind this Tile"><i class="fas fa-unlink"></i></button>
+        </div>`).join("");
+      };
+
+      refreshList();
+
+      root.addEventListener("click", async (event) => {
+        if (event.target.closest("[data-modal-bind-selected]")) {
+          const tiles = selectedTileDocuments();
+          if (tiles.length !== 1) return ui.notifications.warn("Select exactly one Tile first.");
+          await bindDinerToTile(diner, tiles[0], db);
+          await saveDB(db);
+          await refreshList();
+          parentRefresh?.();
+          return ui.notifications.info(`${diner.name} bound to ${tiles[0].name || "selected Tile"}.`);
+        }
+
+        if (event.target.closest("[data-modal-unbind-selected]")) {
+          const tiles = selectedTileDocuments();
+          if (!tiles.length) return ui.notifications.warn("Select one or more Tiles on the canvas first.");
+          let removed = 0;
+          for (const tile of tiles) {
+            if (!(diner.tileUuids || []).includes(tile.uuid)) continue;
+            await unbindDinerFromTile(diner, tile);
+            removed += 1;
+          }
+          if (!removed) return ui.notifications.warn("None of the selected Tiles are bound to this Diner.");
+          await saveDB(db);
+          await refreshList();
+          parentRefresh?.();
+          return ui.notifications.info(`Unbound ${removed} selected Tile${removed === 1 ? "" : "s"} from ${diner.name}.`);
+        }
+
+        const uuid = event.target.closest("[data-modal-unbind-uuid]")?.dataset.modalUnbindUuid;
+        if (uuid) {
+          await unbindDinerFromTileUuid(diner, uuid);
+          await saveDB(db);
+          await refreshList();
+          parentRefresh?.();
+          return ui.notifications.info(`Tile unbound from ${diner.name}.`);
+        }
+
+        if (event.target.closest("[data-modal-prune-missing]")) {
+          const pruned = await pruneMissingTiles(diner);
+          if (!pruned) return ui.notifications.info("No missing Tile bindings found.");
+          await saveDB(db);
+          await refreshList();
+          parentRefresh?.();
+          return ui.notifications.info(`Pruned ${pruned} missing Tile binding${pruned === 1 ? "" : "s"} from ${diner.name}.`);
+        }
+
+        if (event.target.closest("[data-modal-unbind-all]")) {
+          const total = (diner.tileUuids || []).length;
+          if (!total) return;
+          const confirmed = await confirmDialog("Unbind All Tiles", `<p>Unbind all <b>${total}</b> Tile${total === 1 ? "" : "s"} from <b>${esc(diner.name)}</b>?</p>`);
+          if (!confirmed) return;
+          await clearDinerTileBindings(diner);
+          await saveDB(db);
+          await refreshList();
+          parentRefresh?.();
+          return ui.notifications.info(`Unbound all ${total} Tile${total === 1 ? "" : "s"} from ${diner.name}.`);
+        }
+      });
+    }
+  }, { width: 760 });
+}
+
+function renderManagerFilters(db, state) {
+  const all = Object.values(db.diners);
+  const counts = {
+    all: all.length,
+    scene: all.filter((d) => dinerSceneMeta(d).inCurrentScene).length,
+    bound: all.filter((d) => (d.tileUuids?.length || 0) > 0).length,
+    unbound: all.filter((d) => (d.tileUuids?.length || 0) === 0).length,
+    mobile: all.filter((d) => !d.sceneOnly).length
+  };
+  const chips = [
+    ["all", `All (${counts.all})`],
+    ["scene", `This Scene (${counts.scene})`],
+    ["bound", `Bound (${counts.bound})`],
+    ["unbound", `Unbound (${counts.unbound})`],
+    ["mobile", `Mobile (${counts.mobile})`]
+  ];
+  return chips.map(([key, label]) =>
+    `<button type="button" class="diner-filter-chip ${state.filter === key ? "is-active" : ""}" data-manager-filter="${key}">${esc(label)}</button>`
+  ).join("");
+}
+
+function renderManagerList(db, state = { search: "", filter: "all", collapsed: new Set() }) {
+  const allDiners = Object.values(db.diners).sort((a, b) => a.name.localeCompare(b.name));
+  if (!allDiners.length) {
+    return `<div class="diner-card diner-muted">No diners yet. Create one for a restaurant, bar, food truck, cart, or street vendor.</div>`;
+  }
+
+  const query = normalize(state.search || "");
+  const filtered = allDiners.filter((diner) => {
+    const meta = dinerSceneMeta(diner);
     const tileCount = Array.isArray(diner.tileUuids) ? diner.tileUuids.length : 0;
+    if (state.filter === "scene" && !meta.inCurrentScene) return false;
+    if (state.filter === "bound" && tileCount === 0) return false;
+    if (state.filter === "unbound" && tileCount > 0) return false;
+    if (state.filter === "mobile" && diner.sceneOnly) return false;
+    if (query) {
+      const hay = normalize(`${diner.name} ${diner.id} ${diner.subtitle || ""} ${meta.groupLabel}`);
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    return `<div class="diner-card diner-muted">No diners match the current search or filter.</div>`;
+  }
+
+  const groups = new Map();
+  for (const diner of filtered) {
+    const meta = dinerSceneMeta(diner);
+    if (!groups.has(meta.groupKey)) {
+      groups.set(meta.groupKey, {
+        key: meta.groupKey,
+        label: meta.groupLabel,
+        sort: meta.groupSort,
+        isCurrent: meta.groupSort === 0,
+        diners: []
+      });
+    }
+    groups.get(meta.groupKey).diners.push(diner);
+  }
+
+  const sortedGroups = [...groups.values()].sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
+  const templateId = db.defaults?.autoTileTemplateId || "";
+
+  const renderEntry = (diner) => {
+    const tileCount = Array.isArray(diner.tileUuids) ? diner.tileUuids.length : 0;
+    const itemCount = (diner.items ?? []).length;
+    const isTemplate = templateId && templateId === diner.id;
     return `
       <div class="diner-card diner-manager-entry" data-diner-id="${esc(diner.id)}">
-        <div>
-          <div class="diner-entry-name">${esc(diner.name)}</div>
-          <div><span class="diner-entry-id">${esc(diner.id)}</span> · <span class="diner-muted">${esc(availability)} · ${(diner.items ?? []).length} menu item(s) · ${tileCount ? `${tileCount} Tile${tileCount === 1 ? "" : "s"} bound` : "No Tile bound"}</span></div>
+        <div class="diner-manager-entry-main">
+          <img class="diner-thumb" src="${esc(diner.img || DEFAULT_DINER_ICON)}" alt="">
+          <div style="min-width:0">
+            <div class="diner-entry-head">
+              <span class="diner-entry-name">${esc(diner.name)}</span>
+              ${!diner.sceneOnly ? '<span class="diner-badge">MOBILE</span>' : ""}
+              ${isTemplate ? '<span class="diner-badge diner-badge-accent">TEMPLATE</span>' : ""}
+            </div>
+            <div class="diner-entry-meta">
+              <span class="diner-entry-id">${esc(diner.id)}</span>
+              <span>·</span>
+              <span class="diner-muted">${itemCount} item${itemCount === 1 ? "" : "s"}</span>
+              <span>·</span>
+              <span class="${tileCount ? "diner-bound-tag" : "diner-muted"}">${tileCount ? `${tileCount} Tile${tileCount === 1 ? "" : "s"} bound` : "Unbound"}</span>
+            </div>
+          </div>
         </div>
-        <div class="diner-row">
+        <div class="diner-row diner-entry-actions">
           <button type="button" class="diner-btn diner-icon-btn" data-bind-manager="${esc(diner.id)}" title="Bind selected Tile"><i class="fas fa-link"></i></button>
+          <button type="button" class="diner-btn diner-icon-btn" data-unbind-manager="${esc(diner.id)}" title="${tileCount ? "Unbind selected Tile(s) or manage bound Tiles" : "No Tiles bound"}" ${tileCount ? "" : "disabled"}><i class="fas fa-unlink"></i></button>
+          <button type="button" class="diner-btn diner-icon-btn" data-copy-script="${esc(diner.id)}" title="Copy direct open script"><i class="fas fa-copy"></i></button>
           <button type="button" class="diner-btn" data-preview="${esc(diner.id)}"><i class="fas fa-eye"></i> Preview</button>
           <button type="button" class="diner-btn" data-edit="${esc(diner.id)}"><i class="fas fa-edit"></i> Edit</button>
-          <button type="button" class="diner-btn" data-delete="${esc(diner.id)}"><i class="fas fa-trash"></i></button>
+          <button type="button" class="diner-btn diner-icon-btn" data-delete="${esc(diner.id)}" title="Delete Diner"><i class="fas fa-trash"></i></button>
         </div>
       </div>`;
+  };
+
+  return sortedGroups.map((group) => {
+    const isOpen = query ? true : !state.collapsed.has(group.key);
+    return `
+      <details class="diner-scene-group ${group.isCurrent ? "is-current-scene" : ""}" data-group-key="${esc(group.key)}" ${isOpen ? "open" : ""}>
+        <summary class="diner-scene-group-header">
+          <span class="diner-scene-group-title">
+            <i class="fas ${group.key.startsWith("scene:") ? "fa-map" : "fa-truck"}"></i>
+            ${esc(group.label)}
+            ${group.isCurrent ? '<span class="diner-badge diner-badge-accent">CURRENT SCENE</span>' : ""}
+          </span>
+          <span class="diner-scene-group-count">${group.diners.length}</span>
+        </summary>
+        <div class="diner-scene-group-body">
+          ${group.diners.map(renderEntry).join("")}
+        </div>
+      </details>`;
   }).join("");
 }
 
 async function openManager() {
-  if (!game.user.isGM) return ui.notifications.warn("Only a GM can open Diner™ Manager.");
+  if (!game.user.isGM) return ui.notifications.warn("Only a GM can open Diner Manager.");
   const db = await loadDB();
   const accent = themeAccent(db);
+  const state = { search: "", filter: "all", collapsed: new Set() };
 
   const content = `
     <div class="diner-shell">
@@ -1978,7 +2261,7 @@ async function openManager() {
         <img class="diner-logo" src="${esc(DEFAULT_DINER_ICON)}">
         <div class="diner-brand-copy" style="flex:1">
           <div class="diner-kicker">LOCAL FOOD EXCHANGE // NIGHT CITY</div>
-          <div class="diner-title">DINER™ <span>MANAGER</span></div>
+          <div class="diner-title">DINER <span>MANAGER</span></div>
           <div class="diner-brand-rule"></div>
           <div class="diner-subtitle">Persistent menus · lifestyle coverage · direct inventory delivery</div>
         </div>
@@ -1988,14 +2271,23 @@ async function openManager() {
         <div class="diner-row">
           <button type="button" class="diner-btn" data-new><i class="fas fa-plus"></i> New Diner</button>
           <button type="button" class="diner-btn" data-options><i class="fas fa-sliders-h"></i> Options</button>
+          <button type="button" class="diner-btn" data-unbind-canvas-tiles title="Unbind currently selected Tile(s) on the canvas from whichever Diner they are bound to"><i class="fas fa-unlink"></i> Unbind Selected Tile(s)</button>
         </div>
-        <div class="diner-muted">Tile helper: <span class="diner-code">return game.dinerManager.openTile({args, tile, token, actor});</span></div>
+        <div class="diner-row">
+          <button type="button" class="diner-btn" data-expand-all title="Expand all scene groups"><i class="fas fa-folder-open"></i></button>
+          <button type="button" class="diner-btn" data-collapse-all title="Collapse all scene groups"><i class="fas fa-folder"></i></button>
+        </div>
       </div>
-      <div class="diner-list" data-manager-list>${renderManagerList(db)}</div>
+      <div class="diner-manager-controls">
+        <input type="search" class="diner-manager-search" data-manager-search placeholder="Search diners by name, ID, subtitle, or scene…">
+        <div class="diner-filter-chips" data-manager-filters>${renderManagerFilters(db, state)}</div>
+      </div>
+      <div class="diner-list" data-manager-list>${renderManagerList(db, state)}</div>
+      <div class="diner-muted">Tile helper: <span class="diner-code">return game.dinerManager.openTile({args, tile, token, actor});</span></div>
     </div>`;
 
   const dialog = openDialog({
-    title: "Diner™ Manager",
+    title: "Diner Manager",
     content,
     buttons: { close: { label: "Close" } },
     render: (html) => {
@@ -2003,12 +2295,48 @@ async function openManager() {
       setDialogAccent(app, accent);
       const root = html[0].querySelector(".diner-shell");
       const list = root.querySelector("[data-manager-list]");
+      const filtersEl = root.querySelector("[data-manager-filters]");
+      const searchEl = root.querySelector("[data-manager-search]");
 
       const refresh = () => {
-        list.innerHTML = renderManagerList(db);
+        if (filtersEl) filtersEl.innerHTML = renderManagerFilters(db, state);
+        if (list) list.innerHTML = renderManagerList(db, state);
       };
 
+      list?.addEventListener("toggle", (event) => {
+        const details = event.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.dataset.groupKey) return;
+        if (details.open) state.collapsed.delete(details.dataset.groupKey);
+        else state.collapsed.add(details.dataset.groupKey);
+      }, true);
+
+      searchEl?.addEventListener("input", () => {
+        state.search = searchEl.value;
+        if (list) list.innerHTML = renderManagerList(db, state);
+      });
+
       root.addEventListener("click", async (event) => {
+        const filterBtn = event.target.closest("[data-manager-filter]");
+        if (filterBtn) {
+          state.filter = filterBtn.dataset.managerFilter || "all";
+          refresh();
+          return;
+        }
+
+        if (event.target.closest("[data-expand-all]")) {
+          state.collapsed.clear();
+          for (const d of list.querySelectorAll("details.diner-scene-group")) d.open = true;
+          return;
+        }
+
+        if (event.target.closest("[data-collapse-all]")) {
+          for (const d of list.querySelectorAll("details.diner-scene-group")) {
+            d.open = false;
+            if (d.dataset.groupKey) state.collapsed.add(d.dataset.groupKey);
+          }
+          return;
+        }
+
         if (event.target.closest("[data-new]")) {
           const diner = defaultDiner();
           diner.publicChat = db.defaults.publicChat;
@@ -2022,6 +2350,24 @@ async function openManager() {
         if (event.target.closest("[data-options]")) return openOptions({ db, parentRefresh: refresh });
         if (event.target.closest("[data-lifestyle]")) return openLifestyleOverride();
 
+        if (event.target.closest("[data-unbind-canvas-tiles]")) {
+          const tiles = selectedTileDocuments();
+          if (!tiles.length) return ui.notifications.warn("Select one or more Tiles on the canvas first.");
+          let removed = 0;
+          for (const tile of tiles) {
+            const ownerId = dinerIdFromTile(tile);
+            if (!ownerId) continue;
+            const owner = db.diners[ownerId];
+            if (owner) await unbindDinerFromTile(owner, tile);
+            else await tile.unsetFlag(MODULE_ID, "dinerId");
+            removed += 1;
+          }
+          if (!removed) return ui.notifications.warn("None of the selected Tiles are bound to a Diner.");
+          await saveDB(db);
+          refresh();
+          return ui.notifications.info(`Unbound ${removed} selected Tile${removed === 1 ? "" : "s"}.`);
+        }
+
         const bindId = event.target.closest("[data-bind-manager]")?.dataset.bindManager;
         if (bindId) {
           const diner = db.diners[bindId];
@@ -2032,6 +2378,33 @@ async function openManager() {
           await saveDB(db);
           refresh();
           return ui.notifications.info(`${diner.name} bound to ${tiles[0].name || "selected Tile"}.`);
+        }
+
+        const unbindId = event.target.closest("[data-unbind-manager]")?.dataset.unbindManager;
+        if (unbindId) {
+          const diner = db.diners[unbindId];
+          if (!diner) return ui.notifications.warn(`Diner not found: ${unbindId}`);
+          const tiles = selectedTileDocuments();
+          const matching = tiles.filter((t) => (diner.tileUuids || []).includes(t.uuid));
+          if (matching.length) {
+            for (const tile of matching) await unbindDinerFromTile(diner, tile);
+            await saveDB(db);
+            refresh();
+            return ui.notifications.info(`Unbound ${matching.length} selected Tile${matching.length === 1 ? "" : "s"} from ${diner.name}.`);
+          }
+          return openBoundTilesModal(diner.id, { db, parentRefresh: refresh });
+        }
+
+        const copyId = event.target.closest("[data-copy-script]")?.dataset.copyScript;
+        if (copyId) {
+          const snippet = `game.dinerManager.open("${copyId}");`;
+          try {
+            await navigator.clipboard.writeText(snippet);
+            ui.notifications.info(`Copied: ${snippet}`);
+          } catch {
+            ui.notifications.info(snippet);
+          }
+          return;
         }
 
         const editId = event.target.closest("[data-edit]")?.dataset.edit;
@@ -2053,7 +2426,7 @@ async function openManager() {
         }
       });
     }
-  }, { width: 920 });
+  }, { width: 960 });
 
   return dialog;
 }
@@ -2065,14 +2438,14 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
   const content = `
     <div class="diner-shell">
       <div class="diner-section">
-        <div class="diner-section-title">Diner™ Options</div>
+        <div class="diner-section-title">Diner Options</div>
         <div class="diner-grid-2">
           <label>Preferred Item compendium pack key<input type="text" class="diner-default-pack" value="${esc(defaults.packKey ?? "")}" placeholder="Drag Item Compendium Pack here or enter package.pack"></label>
           <label>Default delivery mode<select class="diner-default-delivery">${deliveryOptions(defaults.deliveryMode)}</select></label>
           <label class="diner-inline-label"><input type="checkbox" class="diner-default-chat" ${defaults.publicChat ? "checked" : ""}> Post orders publicly to chat</label>
           <label class="diner-inline-label"><input type="checkbox" class="diner-era-2045" ${db.era2045 ? "checked" : ""}> Use <b>2045 red</b> theme (#E64539)</label>
         </div>
-        <div class="diner-muted">Unchecked uses the 2077 cyan theme (#00FFF7), matching Bodega™ and Vendit™ Manager.</div>
+        <div class="diner-muted">Unchecked uses the 2077 cyan theme (#00FFF7), matching Bodega and Vendit Manager.</div>
       </div>
       <div class="diner-section">
         <div class="diner-section-title">Lifestyle-Covered Meal Allowance</div>
@@ -2088,7 +2461,7 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
           </select></label>
         </div>
         <label class="diner-inline-label"><input type="checkbox" class="diner-require-consumed-serving" ${defaults.requireConsumedCoveredServing !== false ? "checked" : ""}> Require the previous covered serving to be consumed to 0 or removed before another covered order</label>
-        <div class="diner-muted">The authoritative count is stored in the Diner™ world ledger and resets with the Simple Calendar date when available. A delivered covered serving is tagged in the inventory. CPR Drug Items stop holding the lock when their remaining amount reaches 0, even if the spent 0/0 Item and its Active Effects remain on the sheet for roleplay. Set the daily limit to 0 for unlimited daily coverage. Paid items and Always Included categories do not consume this allowance.</div>
+        <div class="diner-muted">The authoritative count is stored in the Diner world ledger and resets with the Simple Calendar date when available. A delivered covered serving is tagged in the inventory. CPR Drug Items stop holding the lock when their remaining amount reaches 0, even if the spent 0/0 Item and its Active Effects remain on the sheet for roleplay. Set the daily limit to 0 for unlimited daily coverage. Paid items and Always Included categories do not consume this allowance.</div>
       </div>
       <div class="diner-section">
         <div class="diner-section-title">Auto Tile Binder</div>
@@ -2108,7 +2481,7 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
     </div>`;
 
   openDialog({
-    title: "Diner™ Options",
+    title: "Diner Options",
     content,
     buttons: {
       save: {
@@ -2132,7 +2505,7 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
           await saveDB(db);
           applyThemeToOpenDialogs(themeAccent(db));
           parentRefresh?.();
-          ui.notifications.info(`Diner™ options saved — ${themeLabel(db)} theme.`);
+          ui.notifications.info(`Diner options saved — ${themeLabel(db)} theme.`);
         }
       },
       close: { label: "Close" }
@@ -2145,7 +2518,7 @@ async function openOptions({ db = null, parentRefresh = null } = {}) {
         db.defaults.autoTileTemplateId = "";
         await saveDB(db);
         root.querySelector(".diner-auto-template-row .diner-muted").innerHTML = `Auto-Tile Template: <b>None</b>. Open a Diner editor and choose <b>Use as Auto-Tile Template</b>.`;
-        ui.notifications.info("Diner™ Auto-Tile template cleared.");
+        ui.notifications.info("Diner Auto-Tile template cleared.");
       });
     }
   }, { width: 760 });
@@ -2158,7 +2531,13 @@ function renderCategoryEditors(diner) {
       <label>Coverage rule<select data-field="ruleType">${ruleTypeOptions(category.ruleType)}</select></label>
       <label>Required food tier<select data-field="requiredTier">${foodTierOptions(category.requiredTier)}</select></label>
       <label>Budget minimum<input type="number" min="0" step="1" data-field="minMonthly" value="${Number(category.minMonthly) || 0}"></label>
-      <label>RollTable (UUID / name / pack::name)<input type="text" list="diner-table-suggestions" data-field="tableRef" value="${esc(category.tableRef)}" placeholder="Drag RollTable here or enter name/UUID"></label>
+      <div class="diner-field">
+        <div class="diner-field-label">RollTable (UUID / name / pack::name)</div>
+        <div class="diner-search-wrap">
+          <input type="text" autocomplete="off" data-field="tableRef" value="${esc(category.tableRef)}" placeholder="Search or drag RollTable here…">
+          <div class="diner-search-results" data-table-results hidden></div>
+        </div>
+      </div>
       <div class="diner-row" style="flex-wrap:nowrap">
         <label style="width:68px">Draws<input type="number" min="0" step="1" data-field="draws" value="${Number(category.draws) || 0}"></label>
         <button type="button" class="diner-btn" data-test-table="${esc(category.id)}" title="Test table"><i class="fas fa-dice"></i></button>
@@ -2240,7 +2619,10 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
         <div class="diner-tile-status">
           <div class="diner-toolbar diner-bound-toolbar">
             <span>Bound Tiles: <b data-bound-tile-count>${(diner.tileUuids || []).length}</b></span>
-            <button type="button" class="diner-btn diner-danger-btn" data-unbind-all-tiles ${(diner.tileUuids || []).length ? "" : "disabled"}><i class="fas fa-unlink"></i> Unbind All</button>
+            <div class="diner-row">
+              <button type="button" class="diner-btn" data-prune-missing-tiles disabled><i class="fas fa-broom"></i> Prune Missing</button>
+              <button type="button" class="diner-btn diner-danger-btn" data-unbind-all-tiles ${(diner.tileUuids || []).length ? "" : "disabled"}><i class="fas fa-unlink"></i> Unbind All</button>
+            </div>
           </div>
           <div class="diner-bound-tile-list" data-bound-tile-list><div class="diner-muted">Loading bound Tiles…</div></div>
         </div>
@@ -2255,7 +2637,6 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
           </div>
           <button type="button" class="diner-btn" data-add-category><i class="fas fa-plus"></i> Category</button>
         </div>
-        <datalist id="diner-table-suggestions">${tableSuggestions.map((value) => `<option value="${esc(value)}"></option>`).join("")}</datalist>
         <div class="diner-list" data-categories>${renderCategoryEditors(diner)}</div>
       </div>
 
@@ -2267,9 +2648,11 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
           </div>
           <div class="diner-row"><button type="button" class="diner-btn" data-create-item><i class="fas fa-hamburger"></i> Create Meal / Drink</button><button type="button" class="diner-btn" data-regenerate><i class="fas fa-sync"></i> Generate / Refresh Menu</button></div>
         </div>
-        <div class="diner-row">
-          <input type="text" class="diner-quick-item" list="diner-item-suggestions" placeholder="Search world Items and Item compendiums…" style="flex:1">
-          <datalist id="diner-item-suggestions">${itemSuggestions.map((value) => `<option value="${esc(value)}"></option>`).join("")}</datalist>
+        <div class="diner-row" style="align-items:flex-start">
+          <div class="diner-search-wrap" style="flex:1">
+            <input type="text" class="diner-quick-item" autocomplete="off" placeholder="Search world Items and Item compendiums…">
+            <div class="diner-search-results" data-quick-results hidden></div>
+          </div>
           <select class="diner-quick-category" style="max-width:230px">${diner.categories.map((category) => `<option value="${category.id}">${esc(category.label)}</option>`).join("")}</select>
           <button type="button" class="diner-btn" data-quick-add><i class="fas fa-plus"></i> Add</button>
         </div>
@@ -2292,7 +2675,7 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
   };
 
   const dialog = openDialog({
-    title: `Diner™ — ${diner.name}`,
+    title: `Diner — ${diner.name}`,
     content,
     buttons: {
       save: {
@@ -2318,9 +2701,81 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       const quickCategory = root.querySelector(".diner-quick-category");
       const drop = root.querySelector("[data-drop]");
 
+      const quickInput = root.querySelector(".diner-quick-item");
+      const quickResults = root.querySelector("[data-quick-results]");
+
+      const hideAllSearchResults = (except = null) => {
+        for (const panel of root.querySelectorAll(".diner-search-results")) {
+          if (panel === except) continue;
+          panel.hidden = true;
+          panel.innerHTML = "";
+        }
+      };
+
+      const renderQuickHits = () => {
+        if (!quickInput || !quickResults) return;
+        const q = quickInput.value.trim().toLowerCase();
+        if (!q) { quickResults.hidden = true; quickResults.innerHTML = ""; return; }
+        const allHits = itemSuggestions
+          .filter((entry) => entry.name.toLowerCase().includes(q) || entry.source.toLowerCase().includes(q))
+          .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name));
+        const hits = allHits.slice(0, 80);
+        if (!hits.length) {
+          quickResults.innerHTML = '<div class="diner-muted" style="padding:6px">No matching Items.</div>';
+          quickResults.hidden = false;
+          return;
+        }
+        quickResults.innerHTML = `<div class="diner-search-count">Showing ${hits.length} of ${allHits.length} match${allHits.length === 1 ? "" : "es"}</div>` +
+          hits.map((entry) =>
+            `<button type="button" class="diner-search-hit" data-quick-hit-uuid="${esc(entry.uuid)}"><img src="${esc(entry.img)}" alt=""><span class="hit-name">${esc(entry.name)}</span><span class="hit-price">${entry.price | 0} eb</span><span class="hit-src">${esc(entry.source)}</span></button>`
+          ).join("");
+        quickResults.hidden = false;
+      };
+
+      const renderTableHits = (input) => {
+        const panel = input?.closest(".diner-search-wrap")?.querySelector("[data-table-results]");
+        if (!input || !panel) return;
+        const q = input.value.trim().toLowerCase();
+        if (!q) { panel.hidden = true; panel.innerHTML = ""; return; }
+        const allHits = tableSuggestions
+          .filter((entry) => entry.name.toLowerCase().includes(q) || entry.ref.toLowerCase().includes(q) || entry.source.toLowerCase().includes(q))
+          .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name));
+        const hits = allHits.slice(0, 60);
+        if (!hits.length) {
+          panel.innerHTML = '<div class="diner-muted" style="padding:6px">No matching RollTables.</div>';
+          panel.hidden = false;
+          return;
+        }
+        panel.innerHTML = `<div class="diner-search-count">Showing ${hits.length} of ${allHits.length} RollTable${allHits.length === 1 ? "" : "s"}</div>` +
+          hits.map((entry) =>
+            `<button type="button" class="diner-search-hit is-table" data-table-hit-ref="${esc(entry.ref)}"><i class="fas fa-dice-d20"></i><span class="hit-name">${esc(entry.name)}</span><span class="hit-src">${esc(entry.source)}</span></button>`
+          ).join("");
+        panel.hidden = false;
+      };
+
+      quickInput?.addEventListener("input", () => { hideAllSearchResults(quickResults); renderQuickHits(); });
+      quickInput?.addEventListener("focus", () => { hideAllSearchResults(quickResults); renderQuickHits(); });
+
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideAllSearchResults();
+      });
+
       const bindCategoryTableDrops = () => {
         for (const input of categoriesEl.querySelectorAll('[data-field="tableRef"]')) {
           bindSourceDropTarget(input, "table", () => pullCategoryFields());
+          if (!input.dataset.dinerTableSearchBound) {
+            input.dataset.dinerTableSearchBound = "1";
+            input.addEventListener("input", () => {
+              const panel = input.closest(".diner-search-wrap")?.querySelector("[data-table-results]");
+              hideAllSearchResults(panel);
+              renderTableHits(input);
+            });
+            input.addEventListener("focus", () => {
+              const panel = input.closest(".diner-search-wrap")?.querySelector("[data-table-results]");
+              hideAllSearchResults(panel);
+              renderTableHits(input);
+            });
+          }
         }
       };
       const refreshCategories = () => {
@@ -2340,18 +2795,21 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       const refreshBoundTiles = async () => {
         const list = root.querySelector("[data-bound-tile-list]");
         const count = root.querySelector("[data-bound-tile-count]");
+        const pruneBtn = root.querySelector("[data-prune-missing-tiles]");
         const unbindAll = root.querySelector("[data-unbind-all-tiles]");
         if (count) count.textContent = String((diner.tileUuids || []).length);
         if (unbindAll) unbindAll.disabled = !(diner.tileUuids || []).length;
         if (!list) return;
         const rows = await boundTileInfo(diner);
+        const missingCount = rows.filter((r) => !r.exists).length;
+        if (pruneBtn) pruneBtn.disabled = missingCount === 0;
         if (!rows.length) {
           list.innerHTML = `<div class="diner-muted">No Tiles are bound to this Diner.</div>`;
           return;
         }
         list.innerHTML = rows.map(row => `<div class="diner-bound-tile-row ${row.exists ? "" : "is-missing"}">
           <div class="diner-bound-tile-copy">
-            <b>${esc(row.tileName)}</b>
+            <b>${esc(row.tileName)}${row.exists ? "" : ' <span class="diner-badge diner-badge-warn">MISSING</span>'}</b>
             <span>${esc(row.sceneName)}</span>
             <code>${esc(row.uuid)}</code>
           </div>
@@ -2422,6 +2880,42 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
       });
 
       root.addEventListener("click", async (event) => {
+        if (!event.target.closest(".diner-search-wrap")) hideAllSearchResults();
+
+        const quickHitUuid = event.target.closest("[data-quick-hit-uuid]")?.dataset.quickHitUuid;
+        if (quickHitUuid) {
+          await collectEditorFields();
+          const item = await resolveItem(quickHitUuid);
+          if (!item) return ui.notifications.warn("Selected Item could not be resolved.");
+          diner.items.push({
+            id: makeId(),
+            uuid: item.uuid,
+            name: item.name,
+            img: item.img,
+            price: getItemMarketValue(item),
+            itemType: item.type || "",
+            categoryId: quickCategory.value || diner.categories[0]?.id,
+            generated: false
+          });
+          if (quickInput) quickInput.value = "";
+          hideAllSearchResults();
+          refreshItems();
+          return commit();
+        }
+
+        const tableHitBtn = event.target.closest("[data-table-hit-ref]");
+        if (tableHitBtn) {
+          const ref = tableHitBtn.dataset.tableHitRef || "";
+          const wrap = tableHitBtn.closest(".diner-search-wrap");
+          const input = wrap?.querySelector('[data-field="tableRef"]');
+          if (input) {
+            input.value = ref;
+            pullCategoryFields();
+          }
+          hideAllSearchResults();
+          return commit();
+        }
+
         if (event.target.closest("[data-bind-tile]")) {
           await collectEditorFields();
           const tiles = selectedTileDocuments();
@@ -2457,10 +2951,21 @@ async function openDinerEditor(dinerId, { parentRefresh = null, sharedDb = null 
           return ui.notifications.info(`Tile unbound from ${diner.name}.`);
         }
 
+        if (event.target.closest("[data-prune-missing-tiles]")) {
+          await collectEditorFields();
+          const pruned = await pruneMissingTiles(diner);
+          if (!pruned) return ui.notifications.info("No missing Tile bindings found.");
+          await commit();
+          await refreshBoundTiles();
+          return ui.notifications.info(`Pruned ${pruned} missing Tile binding${pruned === 1 ? "" : "s"} from ${diner.name}.`);
+        }
+
         if (event.target.closest("[data-unbind-all-tiles]")) {
           await collectEditorFields();
           const total = (diner.tileUuids || []).length;
           if (!total) return ui.notifications.warn("This Diner has no bound Tiles.");
+          const confirmed = await confirmDialog("Unbind All Tiles", `<p>Unbind all <b>${total}</b> Tile${total === 1 ? "" : "s"} from <b>${esc(diner.name)}</b>?</p>`);
+          if (!confirmed) return;
           await clearDinerTileBindings(diner);
           await commit();
           await refreshBoundTiles();
@@ -2674,7 +3179,7 @@ async function resolveMenuPreview(payload) {
 
 function showMenuPreview(preview, accent) {
   return openDialog({
-    title: "Diner™ — Item Preview",
+    title: "Diner — Item Preview",
     content: `<div class="diner-shell diner-item-preview">
       <div class="diner-card diner-preview-head"><img src="${esc(previewImagePath(preview.img))}" alt=""><div><div class="diner-section-title">${esc(preview.name)}</div><div class="diner-muted">${esc(preview.kind)} · Market value ${esc(preview.marketPrice)} eb · Menu price ${esc(preview.offeredPrice)} eb</div><div class="diner-muted">Read-only item preview · Lifestyle coverage is shown on the menu</div></div></div>
       <div class="diner-card diner-preview-description">${sanitizePreviewDescription(preview.description) || '<p class="diner-muted">No description provided.</p>'}</div>
@@ -3039,29 +3544,33 @@ async function ensureWorldMacros() {
 
   const macroSpecs = [
     {
-      name: "Diner™ Manager",
+      name: "Diner Manager",
+      legacyName: "Diner\u2122 Manager",
       img: DEFAULT_DINER_ICON,
       command: "game.dinerManager.openManager();"
     },
     {
-      name: "Diner™ Launcher",
+      name: "Diner Launcher",
+      legacyName: "Diner\u2122 Launcher",
       img: DEFAULT_DINER_ICON,
       command: `let dinerId = null;\ntry {\n  if (Array.isArray(args) && args[0]?.id) dinerId = String(args[0].id);\n  else if (Array.isArray(args) && typeof args[0] === "string") dinerId = String(args[0]).replace(/^id\\s*=\\s*/i, "");\n  else if (!Array.isArray(args) && args?.id) dinerId = String(args.id);\n} catch {}\nif (!dinerId) return ui.notifications.warn("Diner ID missing. Use id=YOUR-DINER-ID.");\ngame.dinerManager.open(dinerId.replace(/[<>"'()\\[\\]\\s]/g, ""));`
     },
     {
-      name: "Diner™ Tile Launcher",
+      name: "Diner Tile Launcher",
+      legacyName: "Diner\u2122 Tile Launcher",
       img: DEFAULT_DINER_ICON,
       command: `return game.dinerManager.openTile({\n  args: typeof args === "undefined" ? null : args,\n  tile: typeof tile === "undefined" ? null : tile,\n  token: typeof token === "undefined" ? null : token,\n  actor: typeof actor === "undefined" ? null : actor\n});`
     }
   ];
 
   for (const spec of macroSpecs) {
-    const existing = game.macros.getName(spec.name);
+    const existing = game.macros.getName(spec.name) ?? game.macros.getName(spec.legacyName);
     if (!existing) {
       await Macro.create({ name: spec.name, type: "script", scope: "global", img: spec.img, command: spec.command });
       continue;
     }
     const changes = {};
+    if (existing.name === spec.legacyName) changes.name = spec.name;
     if (existing.img !== spec.img) changes.img = spec.img;
     // Preserve any GM customization to an existing macro command. The generated
     // command is only authoritative when Diner creates the macro for the first time.
@@ -3230,7 +3739,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
     if (tokenControls.tools.some(tool => tool.name === "diner-manager")) return;
     tokenControls.tools.push({
       name: "diner-manager",
-      title: "Diner™ Manager",
+      title: "Diner Manager",
       icon: "fas fa-mug-hot",
       button: true,
       visible: true,
@@ -3244,7 +3753,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
   if (tokenControls.tools["diner-manager"]) return;
   tokenControls.tools["diner-manager"] = {
     name: "diner-manager",
-    title: "Diner™ Manager",
+    title: "Diner Manager",
     icon: "fas fa-mug-hot",
     button: true,
     visible: true,
