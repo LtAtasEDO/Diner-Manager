@@ -1,10 +1,10 @@
 # Diner-Manager for use with Cyberpunk RED
 A persistent diner / restaurant / bar / food-truck / street-vendor module for Cyberpunk Red System on Foundry VTT.
-## v1.2.1 — stable
+## v1.2.3 — stable
 
 ## Drag and Drop Compendium/RollTable Support
 
-Added drag-and-drop support for Item Compendium Packs in **Diner™ Options** and for RollTables on category RollTable inputs in **Edit Diner**, using the v13 `TextEditor.implementation.getDragEventData` helper.
+Added drag-and-drop support for Item Compendium Packs in **Diner Options** and for RollTables on category RollTable inputs in **Edit Diner**, using the v13 `TextEditor.implementation.getDragEventData` helper.
 
 ## Clickable item descriptions
 
@@ -26,9 +26,12 @@ These integrations remain optional. Clickable item inspection has been live-vali
 
 ## Simple Calendar Reborn and Simple Calendar Best Practices
 
-It is reccomended if using Foundry v12 then use Simple Calendar 2.4.17 - 2.4.18. If using Foundry v13, disable Simple Calendar and enable Simple Calendar Reborn 2.5.4. If both Simple Calendar 2.4.18 and Simple Calendar Reborn 2.5.4 are active at the same time. The legacy 2.4.18 module may/will (depending on module setup) throwing all of the `e.find is not a function (getSceneControlButtons)` and `cannot read properties of undefined (reading 'find') (createJournalDirectory)` crashes—and because both write to `window.SimpleCalendar`, leaving the old one enabled can overwrite Reborn's API.
+- **Foundry VTT v12:** Enable **Simple Calendar** (`2.4.17–2.4.18`) and leave **Simple Calendar Reborn** disabled.
+- **Foundry VTT v13:** Disable legacy **Simple Calendar** (`2.4.18`) and enable **Simple Calendar Reborn** (`2.5.4`).
 
-If both modules are required to be activated. Verify upon loading by pressing F12 Console and confirm there are no `[Detected 1 package: foundrvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
+Running both `2.4.18` and `2.5.4` simultaneously on Foundry v13 can cause legacy `2.4.18` to throw `e.find is not a function` (`getSceneControlButtons`) and `Cannot read properties of undefined (reading 'find')` (`createJournalDirectory`) errors—and because both write to `window.SimpleCalendar`, leaving the old module active can overwrite Reborn's API.
+
+If your world requires both modules to be active, press **F12** after loading and confirm there are no `[Detected 1 package: foundryvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
 
 ## Features / Core behavior
 - Click a menu Item's **name or image** to open its read-only description, matching Bodega 2.4.0 and Vendit 1.3.0. The Order/Buy button remains separate.
@@ -40,10 +43,10 @@ If both modules are required to be activated. Verify upon loading by pressing F1
 - Custom housing uses Holophone's housing-name terms plus a housing marker, monthly amount, or market price. Food and housing remain separate; only the selected highest food tier and highest housing cost count.
 - GM Actor and Item food-tier overrides, existing menus, serving locks, and covered-order ledgers remain supported.
 - Restyled Manager, editor, options, and player menu to share the dark neon visual language used by Bodega, Vendit, and CHOOM TRADE.
-- Keeps the existing world-level era switch:
-  - **2077 Cyan** — `#00FFF7`
-  - **2045 Red** — `#E64539`
-  - Yellow hover / hard-accent details — `#FFDD00`
+- Keeps the world-level era switch aligned with Bodega, Vendit, and Holophone:
+  - **2077 Cyan** — `#00FFF7` with `#FFDD00` highlights
+  - **2045 Red** — neutral dark slate (`#0F1519` / `#1B1F21`), `#E64539` crimson accents, and `#888888` / `#B4BABE` steel-grey highlights
+- Main Manager groups Diners into collapsible **Scene** folders (with Current Scene pinned first and Mobile / Unassigned grouped cleanly), plus search, filter chips (`All`, `This Scene`, `Bound`, `Unbound`, `Mobile`), Copy Script, and per-Diner / per-Tile unbinding.
 - Default Diner and macro icon changed to the CPR system Koff Popper coffee icon:
   - `systems/cyberpunk-red-core/icons/compendium/cargo-containers-and-cube-hotels/koff-popper.svg`
 - Existing Diners still using the old bowl/stew icon migrate to the Koff Popper icon automatically.
@@ -72,14 +75,14 @@ If both modules are required to be activated. Verify upon loading by pressing F1
 ## Installation
 
 1. Replace the old `Data/modules/diner-manager` folder with this `diner-manager` folder.
-2. Enable **Diner™ Manager**.
+2. Enable **Diner Manager**.
 3. Reload the world and hard-refresh browser clients if the old CSS remains cached.
 
 On startup the active GM gets or refreshes these world macros:
 
-- `Diner™ Manager`
-- `Diner™ Launcher`
-- `Diner™ Tile Launcher`
+- `Diner Manager`
+- `Diner Launcher`
+- `Diner Tile Launcher`
 
 Existing diner data and meal-ledger data remain in their current world settings.
 
@@ -91,7 +94,7 @@ Run:
 game.dinerManager.openManager();
 ```
 
-The module also adds **Diner™ Manager** to the GM Token controls using a coffee/mug icon.
+The module also adds **Diner Manager** to the GM Token controls using a coffee/mug icon.
 
 ## Manual Tile binding
 
@@ -109,13 +112,13 @@ return game.dinerManager.openTile({
 });
 ```
 
-You can instead execute the generated `Diner™ Tile Launcher` macro. The Tile itself stores the Diner ID in its module flags, so the same helper works for every bound Diner Tile.
+You can instead execute the generated `Diner Tile Launcher` macro. The Tile itself stores the Diner ID in its module flags, so the same helper works for every bound Diner Tile.
 
 A Diner can be bound to multiple Tiles. The editor lists every bound Tile with its Scene, lets the GM unlink individual Tiles, unlink multiple selected Tiles on the current canvas, or **Unbind All** across scenes. Changing the Diner ID updates its known Tile bindings. Deleting a Diner clears its known Tile flags, and deleting a Tile removes it from the Diner binding list.
 
 ## Auto Tile Binder
 
-Open **Diner™ Options** and enable **Auto-create and bind a Diner when a newly created Tile matches a keyword**.
+Open **Diner Options** and enable **Auto-create and bind a Diner when a newly created Tile matches a keyword**.
 
 Default keywords:
 
@@ -135,7 +138,7 @@ The module clones the template into a new scene-locked Diner, gives it a new ID,
 
 Open a Diner and press **Create Meal / Drink**.
 
-The creator makes a normal Cyberpunk RED world Item in a `Diner™ Menu Items` Item folder, then adds its UUID to the selected menu category.
+The creator makes a normal Cyberpunk RED world Item in a `Diner Menu Items` Item folder, then adds its UUID to the selected menu category.
 
 The image control uses Foundry's own image FilePicker and keeps the chosen path as a Foundry-local asset path. The visible path field remains editable for established `systems/`, `modules/`, `worlds/`, or other Data paths, but external/browser URLs and `..` traversal are rejected.
 
@@ -181,7 +184,7 @@ Defaults:
 - Counts are stored in a GM-controlled world ledger.
 - Simple Calendar date is used when available, with Foundry world time as fallback.
 
-The GM can change the limit, scope, exhausted-limit behavior, and serving lock from **Diner™ Options**.
+The GM can change the limit, scope, exhausted-limit behavior, and serving lock from **Diner Options**.
 
 ## Direct Diner opening
 
@@ -191,7 +194,7 @@ A known Diner can still be opened directly:
 game.dinerManager.open("YOUR-DINER-ID");
 ```
 
-The generated `Diner™ Launcher` macro still accepts:
+The generated `Diner Launcher` macro still accepts:
 
 ```text
 id=YOUR-DINER-ID
@@ -216,3 +219,4 @@ This project is provided free of charge under the R. Talsorian Games Homebrew Co
 Diner Manager for use with Cyberpunk RED is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
 
 Cyberpunk RED and related properties are the property of R. Talsorian Games and their respective licensees.
+
